@@ -1,0 +1,400 @@
+package net.cactii.target.ui
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.text.format.DateUtils
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import net.cactii.target.data.DefinitionResult
+import net.cactii.target.data.DictClient
+import net.cactii.target.data.SavedSlot
+import net.cactii.target.data.Settings
+import net.cactii.target.game.Difficulty
+import net.cactii.target.game.Spelling
+
+/** A screen with a back arrow and title over the paper background. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SubScreen(title: String, onBack: () -> Unit, content: @Composable (PaddingValues) -> Unit) {
+    PaperBackground {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                TopAppBar(
+                    title = { Text(title) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                )
+            },
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun CenteredColumn(padding: PaddingValues, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) { content() }
+    }
+}
+
+// ---- New game ----
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NewGameScreen(
+    settings: Settings,
+    onStart: (Difficulty, Boolean) -> Unit,
+    onBack: () -> Unit,
+    onSavedGames: () -> Unit,
+    onOptions: () -> Unit,
+    onHelp: () -> Unit,
+) {
+    var difficulty by rememberSaveable { mutableStateOf<Difficulty?>(null) }
+    var timed by rememberSaveable { mutableStateOf(settings.timedGame) }
+    SubScreen("New game", onBack) { padding ->
+        CenteredColumn(padding) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("How many words to find?", style = MaterialTheme.typography.titleMedium)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        Difficulty.entries.forEachIndexed { i, d ->
+                            SegmentedButton(
+                                selected = difficulty == d,
+                                onClick = { difficulty = d },
+                                shape = SegmentedButtonDefaults.itemShape(i, Difficulty.entries.size),
+                            ) { Text(d.label) }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${settings.spelling.label} spelling",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = onOptions) { Text("Change") }
+                    }
+                    HorizontalDivider()
+                    Row(
+                        Modifier.fillMaxWidth().toggleable(timed, role = Role.Switch) { timed = it },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Timed game", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Beat the clock. Each word found adds time.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = timed, onCheckedChange = null)
+                    }
+                }
+            }
+            Button(
+                onClick = { difficulty?.let { onStart(it, timed) } },
+                enabled = difficulty != null,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) { Text(if (difficulty == null) "Choose a word count" else "Start game") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onSavedGames, Modifier.weight(1f)) { Text("Saved games") }
+                OutlinedButton(onClick = onHelp, Modifier.weight(1f)) { Text("How to play") }
+            }
+        }
+    }
+}
+
+// ---- Saved games ----
+
+@Composable
+fun SavedGamesScreen(
+    hasCurrentGame: Boolean,
+    loadSlots: suspend () -> List<SavedSlot>,
+    onSaveCurrent: suspend () -> Unit,
+    onLoad: suspend (SavedSlot) -> Unit,
+    onDelete: suspend (SavedSlot) -> Unit,
+    onBack: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var refresh by remember { mutableIntStateOf(0) }
+    val slots by produceState<List<SavedSlot>?>(null, refresh) { value = loadSlots() }
+    var confirmDelete by remember { mutableStateOf<SavedSlot?>(null) }
+    var savedCurrent by rememberSaveable { mutableStateOf(false) }
+
+    SubScreen("Saved games", onBack) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    FilledTonalButton(
+                        onClick = { scope.launch { onSaveCurrent(); savedCurrent = true; refresh++ } },
+                        enabled = hasCurrentGame && !savedCurrent,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(if (savedCurrent) "Current game saved" else "Save current game") }
+                }
+                val list = slots
+                when {
+                    list == null -> item { CircularProgressIndicator(Modifier.padding(24.dp)) }
+                    list.isEmpty() -> item {
+                        Text(
+                            "No saved games yet. Save a game here to come back to it later.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(8.dp),
+                        )
+                    }
+                    else -> items(list, key = { it.file.name }) { slot ->
+                        SavedSlotCard(
+                            slot,
+                            onLoad = { scope.launch { onLoad(slot) } },
+                            onDelete = { confirmDelete = slot },
+                        )
+                    }
+                }
+            }
+        }
+    }
+    confirmDelete?.let { slot ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("Delete this saved game?") },
+            confirmButton = {
+                TextButton({ confirmDelete = null; scope.launch { onDelete(slot); refresh++ } }) { Text("Delete") }
+            },
+            dismissButton = { TextButton({ confirmDelete = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun SavedSlotCard(slot: SavedSlot, onLoad: () -> Unit, onDelete: () -> Unit) {
+    val game = slot.state
+    Card(
+        onClick = onLoad,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
+    ) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            LetterGrid(game.puzzle.letters, emptyList(), enabled = false, onTap = {}, modifier = Modifier.size(84.dp))
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Found ${game.correctCount} of ${game.puzzle.answers.size}",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    buildString {
+                        append(if (game.finished) "Finished" else if (game.timed) "Timed" else "Untimed")
+                        append(" · saved ")
+                        append(DateUtils.getRelativeTimeSpanString(slot.savedAt))
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = onLoad, contentPadding = PaddingValues(0.dp)) { Text("Load game") }
+            }
+            IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "Delete saved game") }
+        }
+    }
+}
+
+// ---- Options ----
+
+@Composable
+fun OptionsScreen(
+    settings: Settings,
+    onSpelling: (Spelling) -> Unit,
+    onKeepScreenOn: (Boolean) -> Unit,
+    onSounds: (Boolean) -> Unit,
+    onGridAtBottom: (Boolean) -> Unit,
+    onBack: () -> Unit,
+) {
+    var pickSpelling by remember { mutableStateOf(false) }
+    val itemColors = ListItemDefaults.colors(containerColor = Color.Transparent)
+    SubScreen("Options", onBack) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
+                ListItem(
+                    headlineContent = { Text("Spelling") },
+                    supportingContent = { Text(settings.spelling.label) },
+                    colors = itemColors,
+                    modifier = Modifier.clickable { pickSpelling = true },
+                )
+                SwitchItem("Keep screen on", "While the game is open", settings.keepScreenOn, onKeepScreenOn)
+                SwitchItem("Sounds", "Click when tapping letters and buttons", settings.sounds, onSounds)
+                SwitchItem("Grid at bottom", "In portrait, put the grid below your words", settings.gridAtBottom, onGridAtBottom)
+            }
+        }
+    }
+    if (pickSpelling) {
+        AlertDialog(
+            onDismissRequest = { pickSpelling = false },
+            title = { Text("Spelling") },
+            text = {
+                Column {
+                    Spelling.entries.forEach { s ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .selectable(s == settings.spelling, role = Role.RadioButton) {
+                                    onSpelling(s); pickSpelling = false
+                                }
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = s == settings.spelling, onClick = null)
+                            Spacer(Modifier.width(12.dp))
+                            Text(s.label)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ pickSpelling = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun SwitchItem(title: String, summary: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(summary) },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.toggleable(checked, role = Role.Switch, onValueChange = onChange),
+    )
+}
+
+// ---- Definition ----
+
+@Composable
+fun DefinitionScreen(word: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    var attempt by remember { mutableIntStateOf(0) }
+    val result by produceState<DefinitionResult?>(null, word, attempt) {
+        value = null
+        value = DictClient.define(word.lowercase())
+    }
+    SubScreen(word, onBack) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (val r = result) {
+                    null -> item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(24.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Text("Looking up on dict.org…")
+                        }
+                    }
+                    is DefinitionResult.Found -> items(r.definitions) { d ->
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text(d.source, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.height(8.dp))
+                                Text(d.text, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Serif)
+                            }
+                        }
+                    }
+                    DefinitionResult.NotFound -> item { Text("No definition found on dict.org.") }
+                    DefinitionResult.Error -> item {
+                        Column {
+                            Text("Couldn't reach dict.org.")
+                            TextButton(onClick = { attempt++ }) { Text("Try again") }
+                        }
+                    }
+                }
+                if (result != null) {
+                    item {
+                        OutlinedButton(
+                            onClick = {
+                                val uri = Uri.parse("https://www.google.com/search?q=define:" + Uri.encode(word.lowercase()))
+                                try {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                } catch (e: ActivityNotFoundException) {
+                                    Toast.makeText(context, "No web browser available", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                        ) { Text("Search Google") }
+                    }
+                }
+            }
+        }
+    }
+}

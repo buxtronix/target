@@ -18,6 +18,19 @@ Screenshot
 -----------
 ![Screen](screen.png)
 
+Building
+--------
+
+Target is written in Kotlin with Jetpack Compose. You need JDK 17 or newer
+(Android Studio's bundled JDK works) and the Android SDK.
+
+    ./gradlew assembleDebug      # build app/build/outputs/apk/debug/app-debug.apk
+    ./gradlew testDebugUnitTest  # run the unit tests
+
+The game rules, dictionary and save format live in
+`app/src/main/kotlin/net/cactii/target/game/` and have no Android
+dependencies, so the unit tests run on the JVM against the real word lists.
+
 Licence/Copyright
 -----------------
 

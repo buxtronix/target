@@ -1,0 +1,135 @@
+package net.cactii.target.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.content.pm.PackageInfoCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import net.cactii.target.GameViewModel
+
+private object Routes {
+    const val GAME = "game"
+    const val NEW_GAME = "new"
+    const val SAVED = "saved"
+    const val OPTIONS = "options"
+    const val DEFINE = "define/{word}"
+    fun define(word: String) = "define/$word"
+}
+
+private fun NavHostController.back() {
+    if (previousBackStackEntry != null) popBackStack()
+}
+
+@Composable
+fun TargetApp(vm: GameViewModel) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val settings by vm.settings.settings.collectAsStateWithLifecycle()
+    val nav = rememberNavController()
+    val context = LocalContext.current
+
+    var showHelp by rememberSaveable { mutableStateOf(false) }
+    var showChanges by rememberSaveable { mutableStateOf(false) }
+    var openedNewGame by rememberSaveable { mutableStateOf(false) }
+
+    val packageInfo = remember { context.packageManager.getPackageInfo(context.packageName, 0) }
+    // Show what's new once after an update.
+    LaunchedEffect(Unit) {
+        val version = PackageInfoCompat.getLongVersionCode(packageInfo).toInt()
+        if (vm.settings.lastVersionSeen != version) {
+            vm.settings.lastVersionSeen = version
+            showChanges = true
+        }
+    }
+    // With nothing to resume, go straight to starting a game.
+    LaunchedEffect(state.loading, state.game) {
+        if (!state.loading && state.game == null && !openedNewGame) {
+            openedNewGame = true
+            nav.navigate(Routes.NEW_GAME)
+        }
+    }
+    val view = LocalView.current
+    DisposableEffect(settings.keepScreenOn, state.playing) {
+        view.keepScreenOn = settings.keepScreenOn && state.playing
+        onDispose { view.keepScreenOn = false }
+    }
+
+    NavHost(nav, startDestination = Routes.GAME) {
+        composable(Routes.GAME) {
+            // The timer runs only while this screen is showing and the app is in front.
+            LifecycleResumeEffect(Unit) {
+                vm.setGameVisible(true)
+                onPauseOrDispose { vm.setGameVisible(false) }
+            }
+            GameScreen(
+                state, settings,
+                GameActions(
+                    tapLetter = vm::tapLetter,
+                    delete = vm::deleteLetter,
+                    clear = vm::clearWord,
+                    submit = vm::submit,
+                    shuffle = vm::shuffle,
+                    finish = vm::finishGame,
+                    newGame = { nav.navigate(Routes.NEW_GAME) },
+                    savedGames = { nav.navigate(Routes.SAVED) },
+                    options = { nav.navigate(Routes.OPTIONS) },
+                    help = { showHelp = true },
+                    define = { nav.navigate(Routes.define(it)) },
+                ),
+            )
+        }
+        composable(Routes.NEW_GAME) {
+            NewGameScreen(
+                settings,
+                onStart = { d, timed -> vm.newGame(d, timed); nav.popBackStack(Routes.GAME, inclusive = false) },
+                onBack = { nav.back() },
+                onSavedGames = { nav.navigate(Routes.SAVED) { popUpTo(Routes.GAME) } },
+                onOptions = { nav.navigate(Routes.OPTIONS) },
+                onHelp = { showHelp = true },
+            )
+        }
+        composable(Routes.SAVED) {
+            SavedGamesScreen(
+                hasCurrentGame = state.game != null,
+                loadSlots = vm::savedSlots,
+                onSaveCurrent = vm::saveToSlot,
+                onLoad = { vm.loadSlot(it); nav.popBackStack(Routes.GAME, inclusive = false) },
+                onDelete = vm::deleteSlot,
+                onBack = { nav.back() },
+            )
+        }
+        composable(Routes.OPTIONS) {
+            OptionsScreen(
+                settings,
+                onSpelling = vm.settings::setSpelling,
+                onKeepScreenOn = vm.settings::setKeepScreenOn,
+                onSounds = vm.settings::setSounds,
+                onGridAtBottom = vm.settings::setGridAtBottom,
+                onBack = { nav.back() },
+            )
+        }
+        composable(Routes.DEFINE) { entry ->
+            DefinitionScreen(entry.arguments?.getString("word").orEmpty(), onBack = { nav.back() })
+        }
+    }
+
+    if (showHelp) {
+        HelpDialog(
+            versionName = packageInfo.versionName.orEmpty(),
+            onChanges = { showHelp = false; showChanges = true },
+            onDismiss = { showHelp = false },
+        )
+    }
+    if (showChanges) ChangesDialog(onDismiss = { showChanges = false })
+}

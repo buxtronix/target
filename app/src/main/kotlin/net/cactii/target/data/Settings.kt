@@ -1,0 +1,58 @@
+package net.cactii.target.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import net.cactii.target.game.Spelling
+
+data class Settings(
+    val spelling: Spelling = Spelling.BRITISH,
+    /** False until the player has picked a spelling (the old "2" value). */
+    val spellingChosen: Boolean = false,
+    val keepScreenOn: Boolean = true,
+    val sounds: Boolean = true,
+    val gridAtBottom: Boolean = false,
+    val timedGame: Boolean = true,
+)
+
+/**
+ * The app's settings, kept in the same SharedPreferences keys as 1.x so
+ * existing choices carry over on upgrade.
+ */
+class SettingsStore(context: Context) {
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE)
+
+    private val _settings = MutableStateFlow(read())
+    val settings: StateFlow<Settings> = _settings.asStateFlow()
+
+    private fun read(): Settings {
+        val dict = prefs.getString("dictpref", "2")
+        return Settings(
+            spelling = Spelling.fromPref(dict),
+            spellingChosen = dict != "2",
+            keepScreenOn = prefs.getBoolean("wakelock", true),
+            sounds = prefs.getBoolean("sounds", true),
+            gridAtBottom = prefs.getBoolean("invert", false),
+            timedGame = prefs.getBoolean("timed_game", true),
+        )
+    }
+
+    private fun edit(block: SharedPreferences.Editor.() -> Unit) {
+        prefs.edit().apply(block).apply()
+        _settings.value = read()
+    }
+
+    fun setSpelling(spelling: Spelling) = edit { putString("dictpref", spelling.prefValue) }
+    fun setKeepScreenOn(on: Boolean) = edit { putBoolean("wakelock", on) }
+    fun setSounds(on: Boolean) = edit { putBoolean("sounds", on) }
+    fun setGridAtBottom(on: Boolean) = edit { putBoolean("invert", on) }
+    fun setTimedGame(on: Boolean) = edit { putBoolean("timed_game", on) }
+
+    /** Version code last run, used to show the changelog once after an update. */
+    var lastVersionSeen: Int
+        get() = prefs.getInt("currentversion", -1)
+        set(value) = prefs.edit().putInt("currentversion", value).apply()
+}

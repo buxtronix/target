@@ -1,21 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
-    <application android:icon="@drawable/icon" android:label="@string/app_name"
-                 android:theme="@style/AppTheme">
+    <application android:icon="@drawable/icon"
+                 android:label="@string/app_name"
+                 android:theme="@style/AppTheme"
+                 android:enableOnBackInvokedCallback="true">
         <activity android:name=".MainActivity"
-                  android:label="@string/app_name"
+                  android:exported="true"
                   android:launchMode="singleTask"
-                  android:exported="true">
+                  android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".OptionsActivity" android:exported="false"
-                  android:theme="@style/OptionsTheme"/>
-        <activity android:name=".NewGameActivity" android:exported="false"/>
-        <activity android:name=".DefineActivity" android:exported="false"/>
-        <activity android:name=".SavedGameList" android:exported="false"/>
     </application>
 </manifest>

@@ -1,0 +1,49 @@
+package net.cactii.target.game
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SaveFormatTest {
+    @Test fun readsASaveWrittenByVersion1() {
+        // Saved by the 1.60 Java build on a real phone.
+        val text = javaClass.getResource("/legacy_savedgame.txt")!!.readText()
+        val game = SaveFormat.decode(text)
+        assertNotNull(game)
+        game!!
+        assertEquals("HIRELINGS", game.puzzle.word)
+        assertEquals("LIREHGSIN", game.puzzle.letters)
+        assertEquals('H', game.puzzle.centre)
+        assertTrue(game.finished)
+        assertEquals(listOf("HEIR", "HERS", "HINGE"), game.playerWords.take(3))
+        assertTrue(game.puzzle.validWords.all { canMake(it, game.puzzle.word, 'H') })
+    }
+
+    @Test fun readsATimedGameInProgress() {
+        val text = "active\n3345\n2750\nNORTHWEST\nTSEWHONRT\nNORTH\nTHORN\n@@PLAYERWORDS@@\nNORTH\n"
+        val game = SaveFormat.decode(text)!!
+        assertTrue(game.timed)
+        assertFalse(game.finished)
+        assertEquals(334_500L, game.totalMs)
+        assertEquals(275_000L, game.remainingMs)
+        assertEquals(listOf("NORTH"), game.playerWords)
+    }
+
+    @Test fun roundTrips() {
+        val puzzle = Puzzle("NORTHWEST", "TSEWHONRT", listOf("NORTH", "THORN"))
+        val game = GameState(puzzle, listOf("THORN", "HTRO"), timed = true, totalMs = 30_000, remainingMs = 12_300)
+        assertEquals(game, SaveFormat.decode(SaveFormat.encode(game)))
+        val untimed = GameState(puzzle, listOf("NORTH"))
+        assertEquals(untimed, SaveFormat.decode(SaveFormat.encode(untimed)))
+    }
+
+    @Test fun rejectsBrokenSaves() {
+        assertNull(SaveFormat.decode(""))
+        assertNull(SaveFormat.decode("active\n0\n0\nSHORT\nWORD\nX\n"))
+        assertNull(SaveFormat.decode("bogus\n0\n0\nNORTHWEST\nTSEWHONRT\nNORTH\n"))
+        assertNull(SaveFormat.decode("active\n0\n0\nNORTHWEST\nTSEWHONRT\n@@PLAYERWORDS@@\n"))
+    }
+}
