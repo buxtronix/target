@@ -10,26 +10,22 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
-import android.content.pm.PackageInfo;
 import android.graphics.Typeface;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.os.Message;
-import android.preference.PreferenceManager;
 import android.util.Log;
 import android.view.Gravity;
-import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
-import android.view.View;
-import android.view.WindowManager;
 import android.view.View.OnClickListener;
 import android.view.View.OnLongClickListener;
+import android.view.View;
+import android.view.ViewGroup.LayoutParams;
+import android.view.WindowManager;
+import android.view.animation.Animation.AnimationListener;
 import android.view.animation.Animation;
 import android.view.animation.AnimationSet;
 import android.view.animation.AnimationUtils;
-import android.view.animation.Animation.AnimationListener;
+import android.widget.AdapterView.OnItemClickListener;
 import android.widget.AdapterView;
 import android.widget.Button;
 import android.widget.ListView;
@@ -37,20 +33,14 @@ import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.widget.AdapterView.OnItemClickListener;
+
+import androidx.preference.PreferenceManager;
 
 public class MainActivity extends Activity {
 
-  public static final int CLEAR_TEXTBOX = 100;
-  
   public static final int ACTIVITY_NEWGAME = 7;
   public static final int ACTIVITY_LOADGAME = 8;
   public static final int ACTIVITY_OPTIONS = 9;
-  
-  public static final int DOWNLOAD_STARTING = 0;
-  public static final int DOWNLOAD_PROGRESS = 1;
-  public static final int DOWNLOAD_COMPLETE = 2;
-  public static final int COUNTDOWN_PING = 3;
   
   // The main grid object.
   public TargetGridView targetGrid;
@@ -73,11 +63,8 @@ public class MainActivity extends Activity {
   // 'Submit' button.
   private Button submitWord;
   
-  // Thread to handle the dictionary.
-  public Thread dictionaryThread;
-  
-  // Points to the active instance of the main activity.
-  public static MainActivity currentInstance = null;
+  // Dictionary, and the current puzzle with its valid words.
+  public WordEngine engine;
   
   // Filename where active games are saved to.
   public static final String saveFilename = "/savedgame";
@@ -101,11 +88,6 @@ public class MainActivity extends Activity {
   // Saved game
   public SavedGame savedGame = null;
   
-  public TextView bottomText = null;
- 
-  private static void setCurrent(MainActivity current){
-    MainActivity.currentInstance = current;
-  }
 
   /** Called when the activity is first created. */
   @Override
@@ -114,16 +96,15 @@ public class MainActivity extends Activity {
     
     setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
 
-    MainActivity.setCurrent(this);
-    boolean invertLayout = PreferenceManager.getDefaultSharedPreferences(MainActivity.currentInstance).getBoolean("invert", false);
-    if (invertLayout) {
+    this.engine = WordEngine.get(this);
+    this.preferences = PreferenceManager.getDefaultSharedPreferences(this);
+    if (this.preferences.getBoolean("invert", false)) {
       setContentView(R.layout.maininv);
     } else {
       setContentView(R.layout.main);
     }
     SystemBars.applyInsets(this);
     this.targetGrid = (TargetGridView)findViewById(R.id.targetGrid);
-    this.targetGrid.mContext = this;
     this.enteredWordBox = (TextView)findViewById(R.id.enteredWord);
     this.clearWord = (Button)findViewById(R.id.clearWord);
     this.submitWord = (Button)findViewById(R.id.submitWord);
@@ -145,10 +126,8 @@ public class MainActivity extends Activity {
       }
     });
     
-    this.preferences = PreferenceManager.getDefaultSharedPreferences(this);
     this.prefeditor = preferences.edit();
     
-    newVersionCheck();
     this.savedGame = new SavedGame(this);
     
     // This is the font for the current word box.
@@ -223,52 +202,39 @@ public class MainActivity extends Activity {
     this.playerWordsAdapter = new WordAdapter(this, this.playerWords);
     this.playerWordList.setAdapter(this.playerWordsAdapter);
 
-    // Dictionary thread is started, will fetch our words.
-    this.dictionaryThread = new Thread(new DictionaryThread());
-    this.dictionaryThread.start();
-    
     this.targetGrid.setFocusable(true);
     this.targetGrid.setFocusableInTouchMode(true);
     this.setGameState(false);
+
+    // Pick up where we left off. The save file also covers the activity being
+    // recreated (rotation, dark mode) and the process being killed.
+    if (this.savedGame.Restore(getFilesDir().getPath() + MainActivity.saveFilename)) {
+      animateTargetGrid();
+    } else if (savedInstanceState == null) {
+      startActivityForResult(new Intent(this, NewGameActivity.class), ACTIVITY_NEWGAME);
+    }
+  }
+
+  @Override
+  protected void onDestroy() {
+    this.countDown.stop();
+    super.onDestroy();
+  }
+
+  // Called once the engine has picked a new puzzle and found all its words.
+  private void onPuzzleReady() {
+    if (isFinishing() || isDestroyed())
+      return;
+    this.targetGrid.setLetters(this.engine.currentNineLetter.shuffled);
+    setGameState(true);
+    showWordCounts(0);
+    animateTargetGrid();
+    this.countDown.begin(0, 0);
+    Toast.makeText(this,
+        "Remember - no 's' plurals, no proper nouns, no hyphenated or foreign words.",
+        Toast.LENGTH_LONG).show();
   }
   
-  public Handler newWordReadyHandler = new Handler(Looper.getMainLooper()) {
-    public void handleMessage(Message msg) {
-      switch (msg.what) {
-      case DictionaryThread.MESSAGE_HAVE_NINELETTER : {
-        // Dictionary thread sends message that a new 9letter is available.
-        String nineLetterWord = (String)msg.obj;
-        targetGrid.setLetters(nineLetterWord);
-        setGameState(true);
-
-        // This must be posted here. If called in the get_nine_letter handler,
-        // it blocks for some reason.
-        Message message = Message.obtain();
-        message.what = DictionaryThread.MESSAGE_GET_MATCHING_WORDS;
-        DictionaryThread.currentInstance.messageHandler.sendMessage(message);
-        break;
-      }
-      case DictionaryThread.MESSAGE_HAVE_MATCHING_WORDS :
-        // Called when Dictionary thread has found all matching words.
-        showWordCounts(0);
-        MainActivity.this.animateTargetGrid();
-        MainActivity.this.countDown.begin(0, 0);
-        Toast.makeText(MainActivity.this,
-            "Remember - no 's' plurals, no proper nouns, no hyphenated or foreign words.",
-            Toast.LENGTH_LONG).show();
-        break;
-      case DictionaryThread.MESSAGE_DICTIONARY_READY :
-        // Called after game is restored when dictionary is ready.
-        if (MainActivity.this.savedGame.Restore(MainActivity.this.getFilesDir().getPath() + MainActivity.saveFilename)) {
-          MainActivity.this.animateTargetGrid();
-        } else {
-          Intent i = new Intent(MainActivity.this, NewGameActivity.class);
-          startActivityForResult(i, ACTIVITY_NEWGAME);
-        }
-        break;
-      }
-    }
-  };
   
   public void handleSubmitClicked() {
     String word = targetGrid.getSelectedWord();
@@ -276,8 +242,8 @@ public class MainActivity extends Activity {
     int addedSeconds = 0;
     if (word.length() < 4)
       message = "Must be at least 4 letters.";
-    else if (!word.contains(DictionaryThread.currentInstance.currentNineLetter.magicLetter))
-      message = "Must contain the middle letter: " + DictionaryThread.currentInstance.currentNineLetter.magicLetter;
+    else if (!word.contains(this.engine.currentNineLetter.magicLetter))
+      message = "Must contain the middle letter: " + this.engine.currentNineLetter.magicLetter;
     else if (this.playerHasWord(word))
       message = "You already have that word.";
     if (!message.equals("")) {
@@ -298,7 +264,7 @@ public class MainActivity extends Activity {
     // Animate the word result text
     int animateColour;
     String animateText;
-    if (this.countCorrectWords() >= DictionaryThread.currentInstance.validWords.size()+1) {
+    if (this.countCorrectWords() >= this.engine.validWords.size()+1) {
     	Log.d("Target", "Got all words!");
     	this.countDown.pause();
         animateColour = 0xFF008000;
@@ -314,7 +280,7 @@ public class MainActivity extends Activity {
       animateText = "UNKNOWN!";
     }
     animateTextBox(animateText, animateColour, R.anim.textboxfade);
-    if (this.playerWords.size() == DictionaryThread.currentInstance.validWords.size()) {
+    if (this.playerWords.size() == this.engine.validWords.size()) {
     	Log.d("Target", "Got all words!");
     	this.countDown.pause();
     }
@@ -354,7 +320,7 @@ public class MainActivity extends Activity {
 
   // Updates the 'Good/Very Good/Excellent' display.
   public void showWordCounts(int playerWords) {
-    int numWords = DictionaryThread.currentInstance.validWords.size() + 1;
+    int numWords = this.engine.validWords.size() + 1;
     int good = numWords/2;
     int vgood = numWords*3/4;
     int excellent = numWords;
@@ -396,7 +362,7 @@ public class MainActivity extends Activity {
     animation.setAnimationListener(new AnimationListener() {
       public void onAnimationEnd(Animation animation) {
         enteredWordBox.setTextColor(0xFF000000); 
-        MainActivity.currentInstance.enteredWordBox.setText(""); 
+        enteredWordBox.setText(""); 
         enteredWordBox.setGravity(Gravity.LEFT);
         playerWordsAdapter.notifyDataSetChanged();
       }
@@ -472,7 +438,7 @@ public class MainActivity extends Activity {
         this.targetGrid.shuffleGrid();
         break;
     case MENU_INSTRUCTIONS : {
-      openHelpDialog();
+      HelpDialogs.showHelp(this);
       break;
     }
     case MENU_OPTIONS :
@@ -520,7 +486,6 @@ public class MainActivity extends Activity {
       return;
     Log.d("Target", "Got newgame result: request " + requestCode + " result "
         + resultCode);
-    final Message msg = Message.obtain();
     Bundle extras = data.getExtras();
     if (extras.getBoolean(NewGameActivity.NEWGAME_INTENT_LOADSAVED)) {
       startActivityForResult(new Intent(
@@ -528,17 +493,17 @@ public class MainActivity extends Activity {
       return;
     }
 
-    msg.what = DictionaryThread.MESSAGE_GET_NINELETTER;
+    int minWords, maxWords;
     int wordCount = extras.getInt(NewGameActivity.NEWGAME_INTENT_WORDCOUNT);
     if (wordCount == R.id.newWordCount1) {
-      msg.arg1 = 1;
-      msg.arg2 = 30;
+      minWords = 1;
+      maxWords = 30;
     } else if (wordCount == R.id.newWordCount30) {
-      msg.arg1 = 30;
-      msg.arg2 = 75;
+      minWords = 30;
+      maxWords = 75;
     } else if (wordCount == R.id.newWordCount75) {
-      msg.arg1 = 75;
-      msg.arg2 = 500;
+      minWords = 75;
+      maxWords = 500;
     } else {
       return;
     }
@@ -550,7 +515,7 @@ public class MainActivity extends Activity {
     this.countDown.enabled = extras.getBoolean(NewGameActivity.NEWGAME_INTENT_TIMED);
     this.enteredWordBox.setText("");
     new File(MainActivity.this.getFilesDir().getPath() + MainActivity.saveFilename).delete();
-    DictionaryThread.currentInstance.messageHandler.sendMessage(msg);
+    this.engine.newPuzzle(minWords, maxWords, this::onPuzzleReady);
   }
 
   private boolean playerHasWord(String word) {
@@ -592,8 +557,8 @@ public class MainActivity extends Activity {
   // Score an individual word
   // Returns boolean, if the word is valid/ok
   public boolean scoreWord(PlayerWord playerWord) {
-	if (DictionaryThread.currentInstance.validWords.contains(playerWord.word) ||
-	    playerWord.word.equals(DictionaryThread.currentInstance.currentNineLetter.word)) {
+	if (this.engine.validWords.contains(playerWord.word) ||
+	    playerWord.word.equals(this.engine.currentNineLetter.word)) {
 	  playerWord.result = PlayerWord.RESULT_OK;
 	} else
 	  playerWord.result = PlayerWord.RESULT_INVALID;
@@ -613,16 +578,16 @@ public class MainActivity extends Activity {
     this.playerWords.add(header);
     missedHeaderIndex = this.playerWords.size();
     // If the player missed it, show the 9 letter word first
-    if (!playerHasWord(DictionaryThread.currentInstance.currentNineLetter.word)) {
-      PlayerWord resultWord = new PlayerWord(DictionaryThread.currentInstance.currentNineLetter.word);
+    if (!playerHasWord(this.engine.currentNineLetter.word)) {
+      PlayerWord resultWord = new PlayerWord(this.engine.currentNineLetter.word);
       resultWord.result = PlayerWord.RESULT_MISSED;
       this.playerWords.add(resultWord);
     }
   
     // Then show all other missed words
-    for (String validWord : DictionaryThread.currentInstance.validWords) {
+    for (String validWord : this.engine.validWords) {
       if (!playerHasWord(validWord) &&
-          !validWord.equals(DictionaryThread.currentInstance.currentNineLetter.word)) {
+          !validWord.equals(this.engine.currentNineLetter.word)) {
         PlayerWord resultWord = new PlayerWord(validWord);
         resultWord.result = PlayerWord.RESULT_MISSED;
         this.playerWords.add(resultWord);
@@ -633,79 +598,4 @@ public class MainActivity extends Activity {
     showWordCounts(correctUserWords);
   }
 
-  private void openHelpDialog() {
-    LayoutInflater li = LayoutInflater.from(this);
-    View view = li.inflate(R.layout.aboutview, null); 
-    new AlertDialog.Builder(MainActivity.this)
-    .setTitle("Target Help")
-    .setIcon(R.drawable.about)
-    .setView(view)
-    .setNeutralButton("Changes", new DialogInterface.OnClickListener() {
-      public void onClick(DialogInterface dialog, int whichButton) {
-          MainActivity.currentInstance.openChangesDialog();
-      }
-    })
-    .setNegativeButton("Close", new DialogInterface.OnClickListener() {
-      public void onClick(DialogInterface dialog, int whichButton) {
-          //
-      }
-    })
-    .show();  
-    // TextView versionLabel = (TextView)findViewById(R.id.aboutVersionCode);
-    // versionLabel.setText(getVersionName());
-  }
-  
-  private void openChangesDialog() {
-    LayoutInflater li = LayoutInflater.from(this);
-    View view = li.inflate(R.layout.changeview, null); 
-    new AlertDialog.Builder(MainActivity.this)
-    .setTitle("Changelog")
-    .setIcon(R.drawable.about)
-    .setView(view)
-    .setNegativeButton("Close", new DialogInterface.OnClickListener() {
-      public void onClick(DialogInterface dialog, int whichButton) {
-          //
-      }
-    })
-    .show();  
-  }
-  
-  // TODO: De-duplicate these methods
-  public void newVersionCheck() {
-    int pref_version = preferences.getInt("currentversion", -1);
-    int current_version = getVersionNumber();
-    if (pref_version == -1 || pref_version != current_version) {
-      new File(MainActivity.this.getFilesDir().getPath() + MainActivity.saveFilename).delete();
-      /*
-      String files[] = new File("/data/data/net.cactii.target/").list();
-      for (String fileName : files) {
-    	  if (fileName.startsWith("savedgame_"))
-    		  new File("/data/data/net.cactii.target/" + fileName).delete();
-      }
-      */
-      Log.d("Target", "Version number bumped from " + pref_version + " to " + current_version);
-      return;
-    }
-  }
-  
-  public int getVersionNumber() {
-    int version = -1;
-      try {
-          PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
-          version = pi.versionCode;
-      } catch (Exception e) {
-          Log.e("Target", "Package name not found", e);
-      }
-      return version;
-  }
-  public String getVersionName() {
-    String version = "";
-      try {
-          PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
-          version = pi.versionName;
-      } catch (Exception e) {
-          Log.e("Target", "Package name not found", e);
-      }
-      return version;
-  }
 }

@@ -1,27 +1,18 @@
 package net.cactii.target;
 
 import java.io.File;
-import java.text.DateFormat;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.List;
 
-import net.cactii.target.SavedGame.SavedGameState;
-
-import android.app.Activity;
-import android.app.AlertDialog;
-import android.app.ListActivity;
-import android.content.DialogInterface;
 import android.graphics.Typeface;
-import android.util.Log;
 import android.view.LayoutInflater;
+import android.view.View.OnClickListener;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.View.OnClickListener;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.TextView;
+
+import net.cactii.target.SavedGame.SavedGameState;
 
 public class SavedGameListAdapter extends BaseAdapter {
 	
@@ -103,7 +94,6 @@ public class SavedGameListAdapter extends BaseAdapter {
 
 		final String saveFile = this.mContext.getFilesDir().getPath() + "/" + this.mGameFiles.get(position-1);
 		
-		grid.mContext = this.mContext;
 
 		SavedGame saver = new SavedGame();
 		try {

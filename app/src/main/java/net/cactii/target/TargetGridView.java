@@ -3,7 +3,8 @@
  */
 package net.cactii.target;
 
-import android.app.Activity;
+import java.util.Random;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -12,10 +13,8 @@ import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.util.Log;
 import android.view.MotionEvent;
-import android.view.View;
 import android.view.View.OnTouchListener;
-
-import java.util.Random;
+import android.view.View;
 
 public class TargetGridView extends View implements OnTouchListener {
 
@@ -58,7 +57,6 @@ public class TargetGridView extends View implements OnTouchListener {
 
   public boolean gameActive = false;
   
-  public Activity mContext;
 
   public TargetGridView(Context context) {
     super(context);
@@ -257,7 +255,7 @@ public class TargetGridView extends View implements OnTouchListener {
       }
     }
     // Keep the game's record in step so the shuffled order is what gets saved.
-    DictionaryThread dict = DictionaryThread.currentInstance;
+    WordEngine dict = WordEngine.get(getContext());
     if (dict != null && dict.currentNineLetter != null)
       dict.currentNineLetter.setShuffledWord(this.letters);
     invalidate();

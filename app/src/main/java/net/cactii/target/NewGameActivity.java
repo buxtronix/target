@@ -1,31 +1,23 @@
 package net.cactii.target;
 
-import java.io.File;
-
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
-import android.content.pm.PackageInfo;
 import android.os.Bundle;
-import android.os.Message;
-import android.preference.PreferenceManager;
-import android.util.Log;
-import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
-import android.view.View;
 import android.view.View.OnClickListener;
+import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
-import android.widget.CompoundButton;
+import android.widget.CompoundButton.OnCheckedChangeListener;
 import android.widget.PopupMenu;
 import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.widget.CompoundButton.OnCheckedChangeListener;
+
+import androidx.preference.PreferenceManager;
 
 public class NewGameActivity extends Activity {
   
@@ -103,7 +95,7 @@ public class NewGameActivity extends Activity {
     });
     this.newGameHelp.setOnClickListener(new OnClickListener() {
       public void onClick(View v) {
-        openHelpDialog();
+        HelpDialogs.showHelp(NewGameActivity.this);
       }
     });
 
@@ -125,10 +117,7 @@ public class NewGameActivity extends Activity {
         newGameTimed.setChecked(!newGameTimed.isChecked());
       }
     });
-    Message message = Message.obtain();
-    message.what = DictionaryThread.MESSAGE_REREAD_DICTIONARY;
-    DictionaryThread.currentInstance.messageHandler.sendMessage(message);
-    newVersionCheck();
+    HelpDialogs.showChangesIfNewVersion(this);
   }
   
   public void onResume() {
@@ -141,43 +130,6 @@ public class NewGameActivity extends Activity {
     super.onResume();
   }
   
-  // The two methods below are duplicates from MainActivity
-  // TODO: Merge back into one file
-  private void openHelpDialog() {
-    LayoutInflater li = LayoutInflater.from(this);
-    View view = li.inflate(R.layout.aboutview, null); 
-    new AlertDialog.Builder(NewGameActivity.this)
-    .setTitle("Target Help")
-    .setIcon(R.drawable.about)
-    .setView(view)
-    .setNeutralButton("Changes", new DialogInterface.OnClickListener() {
-      public void onClick(DialogInterface dialog, int whichButton) {
-          openChangesDialog();
-      }
-    })
-    .setNegativeButton("Close", new DialogInterface.OnClickListener() {
-      public void onClick(DialogInterface dialog, int whichButton) {
-          //
-      }
-    })
-    .show();  
-    // TextView versionLabel = (TextView)findViewById(R.id.aboutVersionCode);
-    // versionLabel.setText(getVersionName());
-  }
-  private void openChangesDialog() {
-    LayoutInflater li = LayoutInflater.from(this);
-    View view = li.inflate(R.layout.changeview, null); 
-    new AlertDialog.Builder(NewGameActivity.this)
-    .setTitle("Changelog")
-    .setIcon(R.drawable.about)
-    .setView(view)
-    .setNegativeButton("Close", new DialogInterface.OnClickListener() {
-      public void onClick(DialogInterface dialog, int whichButton) {
-          //
-      }
-    })
-    .show();  
-  }
 
   private static final int MENU_OPTIONS = 1;
   private static final int MENU_SAVELOAD = 2;
@@ -211,38 +163,4 @@ public class NewGameActivity extends Activity {
     return supRetVal;
   }
   
-  public void newVersionCheck() {
- 
-    SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(this);
-    SharedPreferences.Editor prefeditor = preferences.edit();
-    
-    int pref_version = preferences.getInt("currentversion", -1);
-    int current_version = getVersionNumber();
-    if (pref_version == -1 || pref_version != current_version) {
-      prefeditor.putInt("currentversion", current_version);
-      prefeditor.apply();
-      this.openChangesDialog();
-    }
-  }
-  
-  public int getVersionNumber() {
-    int version = -1;
-      try {
-          PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
-          version = pi.versionCode;
-      } catch (Exception e) {
-          Log.e("Target", "Package name not found", e);
-      }
-      return version;
-  }
-  public String getVersionName() {
-    String version = "";
-      try {
-          PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
-          version = pi.versionName;
-      } catch (Exception e) {
-          Log.e("Target", "Package name not found", e);
-      }
-      return version;
-  }
 }

@@ -1,40 +1,34 @@
 package net.cactii.target;
 
-import android.content.SharedPreferences;
-import android.content.SharedPreferences.OnSharedPreferenceChangeListener;
 import android.os.Bundle;
-import android.os.Message;
-import android.preference.ListPreference;
-import android.preference.Preference;
-import android.preference.PreferenceActivity;
-import android.util.Log;
 
-public class OptionsActivity extends PreferenceActivity implements OnSharedPreferenceChangeListener {
-  
-  ListPreference dictpref = null;
-  
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
+import androidx.preference.PreferenceFragmentCompat;
+
+public class OptionsActivity extends AppCompatActivity {
+
   @Override
   public void onCreate(Bundle savedInstanceState) {
-      super.onCreate(savedInstanceState);
-      addPreferencesFromResource(R.layout.optionsview); 
-      this.dictpref = (ListPreference)findPreference("dictpref");
-      this.dictpref.setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener(){
-        public boolean onPreferenceChange(Preference preference,
-        Object newValue) {
-          Message message = Message.obtain();
-          message.what = DictionaryThread.MESSAGE_REREAD_DICTIONARY;
-          DictionaryThread.currentInstance.messageHandler.sendMessage(message);
-          return true;
-        }
-      });
+    super.onCreate(savedInstanceState);
+    if (savedInstanceState == null) {
+      getSupportFragmentManager().beginTransaction()
+          .replace(android.R.id.content, new OptionsFragment())
+          .commit();
+    }
+    SystemBars.applyInsets(this);
   }
-  
-  public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
-    Log.d("Target", "Preference " + key + " changed.");
-    if (key.equals("dictpref")) {
-      Message message = Message.obtain();
-      message.what = DictionaryThread.MESSAGE_REREAD_DICTIONARY;
-      DictionaryThread.currentInstance.messageHandler.sendMessage(message);
+
+  public static class OptionsFragment extends PreferenceFragmentCompat {
+    @Override
+    public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
+      setPreferencesFromResource(R.xml.preferences, rootKey);
+      findPreference("dictpref").setOnPreferenceChangeListener((preference, newValue) -> {
+        // Runs before the new value is saved, so reload once it has been.
+        ContextCompat.getMainExecutor(preference.getContext()).execute(
+            () -> WordEngine.get(preference.getContext()).reloadDictionary());
+        return true;
+      });
     }
   }
 }

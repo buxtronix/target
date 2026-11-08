@@ -4,7 +4,6 @@ import java.util.Date;
 
 import android.os.Handler;
 import android.os.Looper;
-import android.os.Message;
 import android.view.View;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -21,8 +20,16 @@ public class CountDown {
   
   // The MainActivity that this class is part of
   public MainActivity main;
-  // Thread which 'pings' us every 0.1 sec
-  private Thread timerThread;
+  // Ticks every 0.1 sec on the main thread while the countdown runs.
+  private final Handler timerHandler = new Handler(Looper.getMainLooper());
+  private boolean ticking = false;
+  private final Runnable tick = new Runnable() {
+    public void run() {
+      onTick();
+      if (ticking)
+        timerHandler.postDelayed(this, 100);
+    }
+  };
   // View which is the visible progress bar
   private ProgressBar progressBar;
   // Initial countdown duration, in 100ms increments
@@ -60,7 +67,7 @@ public class CountDown {
     this.main.timeRemaining.setVisibility(View.VISIBLE);
     this.progressBar.setVisibility(View.VISIBLE);
     if (initialTime == 0) {
-      int numWords = DictionaryThread.currentInstance.validWords.size();
+      int numWords = this.main.engine.validWords.size();
       this.initialTime = numWords * 40;
       this.remainingTime = this.initialTime;
       this.lastRealTime = new Date().getTime();
@@ -83,8 +90,7 @@ public class CountDown {
     this.progressBar.setVisibility(View.INVISIBLE);
     updateProgressBar();
     this.active = false;
-    if (timerThread != null)
-      timerThread.interrupt();
+    stop();
   }
   
   public void pause() {
@@ -151,44 +157,35 @@ public class CountDown {
     this.progressBar.setBackgroundColor(color);
   }
   
-  public Handler timerHandler = new Handler(Looper.getMainLooper()) {
-    public void handleMessage(Message msg) {
-      if (CountDown.this.active && CountDown.this.enabled) {
-        Date curTime = new Date();
-        if (curTime.getTime() - lastRealTime < 500)
-          return;
-        lastRealTime = curTime.getTime();
-        remainingTime-=5;
-        if (remainingTime < 1) {
-          end();
-          timerExpired();
-        } else {
-          updateProgressBar();
-        }
-        updateTimeRemainingLabel();
-      } else if (!CountDown.this.enabled) {
-        remainingTime = initialTime = 0;
+  private void onTick() {
+    if (CountDown.this.active && CountDown.this.enabled) {
+      Date curTime = new Date();
+      if (curTime.getTime() - lastRealTime < 500)
+        return;
+      lastRealTime = curTime.getTime();
+      remainingTime-=5;
+      if (remainingTime < 1) {
+        end();
+        timerExpired();
+      } else {
+        updateProgressBar();
       }
+      updateTimeRemainingLabel();
+    } else if (!CountDown.this.enabled) {
+      remainingTime = initialTime = 0;
     }
-  };
+  }
   
   public void startCountdown() {
-    this.timerThread = new Thread (new Runnable() {
-      public void run() {
-        boolean completed = false;
-        while (!completed) {
-          try {
-            Thread.sleep(100);
-          } catch (InterruptedException e) {
-            completed = true;
-          }
-          if (Thread.currentThread().isInterrupted())
-            completed = true;
-          if (!completed)
-            CountDown.this.timerHandler.sendEmptyMessage(0);
-        }
-      }
-    });
-    this.timerThread.start();
+    stop();
+    this.ticking = true;
+    this.timerHandler.postDelayed(this.tick, 100);
+  }
+
+  // Stops the ticks without changing the remaining time. Called from end(),
+  // and when the activity is destroyed so no callbacks outlive it.
+  public void stop() {
+    this.ticking = false;
+    this.timerHandler.removeCallbacks(this.tick);
   }
 }

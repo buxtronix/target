@@ -5,19 +5,19 @@ import java.util.ArrayList;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.net.Uri;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
-import android.view.View;
 import android.view.View.OnClickListener;
+import android.view.View;
 import android.view.ViewGroup.LayoutParams;
 import android.widget.Button;
-import android.widget.Toast;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 public class DefineActivity extends Activity {
   
@@ -29,11 +29,6 @@ public class DefineActivity extends Activity {
   
   public String wordToDefine;
   
-  public static DefineActivity currentInstance;
-    
-  private static void setCurrent(DefineActivity current){
-    DefineActivity.currentInstance = current;
-  }
   
   /** Called when the activity is first created. */
   @Override
@@ -43,7 +38,6 @@ public class DefineActivity extends Activity {
     
     setContentView(R.layout.define);
     SystemBars.applyInsets(this);
-    DefineActivity.setCurrent(this);
     this.headerView = (TextView)findViewById(R.id.defineHeader);
     this.defineView = (TextView)findViewById(R.id.defineText);
     this.scroller = (LinearLayout)findViewById(R.id.defineScroll);
@@ -54,8 +48,7 @@ public class DefineActivity extends Activity {
     if (this.wordToDefine == null)
       finish();
     else {
-      DictClient dictc = new DictClient();
-      dictc.wordToDefine = this.wordToDefine;
+      DictClient dictc = new DictClient(this.wordToDefine, this.handler);
       this.dictcThread = new Thread(dictc);
       this.dictcThread.start();
       this.headerView.setText("Definition search for: " + dictc.wordToDefine);
@@ -65,6 +58,8 @@ public class DefineActivity extends Activity {
   public Handler handler = new Handler(Looper.getMainLooper()) {
     @SuppressWarnings("unchecked")
     public void handleMessage(Message msg) {
+      if (isFinishing() || isDestroyed())
+        return; // User left before the lookup finished.
       ArrayList<DictClient.Definition> definitions;
       if (msg.arg1 == DictClient.RESULT_FOUND) {
         definitions = (ArrayList<DictClient.Definition>)msg.obj;
@@ -75,7 +70,7 @@ public class DefineActivity extends Activity {
           tv.setBackgroundColor(0x30000000);
           tv.setTextColor(0xFF000000);
           tv.setTypeface(Typeface.DEFAULT_BOLD);
-          tv.setLayoutParams(new LayoutParams(LayoutParams.FILL_PARENT,
+          tv.setLayoutParams(new LayoutParams(LayoutParams.MATCH_PARENT,
                              LayoutParams.WRAP_CONTENT));
           scroller.addView(tv);
           
@@ -84,7 +79,7 @@ public class DefineActivity extends Activity {
           tv1.setBackgroundColor(0x15000000);
           tv1.setTextColor(0xFF000000);
           tv1.setTypeface(Typeface.DEFAULT_BOLD);
-          tv1.setLayoutParams(new LayoutParams(LayoutParams.FILL_PARENT,
+          tv1.setLayoutParams(new LayoutParams(LayoutParams.MATCH_PARENT,
                              LayoutParams.WRAP_CONTENT));
           scroller.addView(tv1);
           
@@ -92,7 +87,7 @@ public class DefineActivity extends Activity {
           tv2.setText(def.definition);
           tv2.setBackgroundColor(0x00000000);
           tv2.setTextColor(0xFF000000);
-          tv2.setLayoutParams(new LayoutParams(LayoutParams.FILL_PARENT,
+          tv2.setLayoutParams(new LayoutParams(LayoutParams.MATCH_PARENT,
                              LayoutParams.WRAP_CONTENT));
           scroller.addView(tv2);
         }

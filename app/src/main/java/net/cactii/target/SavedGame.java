@@ -13,6 +13,8 @@ import java.util.ArrayList;
 
 import android.util.Log;
 
+import net.cactii.target.SavedGame.SavedGameState;
+
 public class SavedGame {
   
   private MainActivity activity;
@@ -33,8 +35,8 @@ public class SavedGame {
   // Then the rest are the player's words
   public void Save() {
     BufferedWriter writer = null;
-    if (DictionaryThread.currentInstance.validWords == null ||
-        DictionaryThread.currentInstance.validWords.size() < 1) {
+    if (this.activity.engine.validWords == null ||
+        this.activity.engine.validWords.size() < 1) {
       Log.d("Target", "No game to save");
       return;
     }
@@ -46,9 +48,9 @@ public class SavedGame {
         writer.write("inactive\n");
       writer.write(this.activity.countDown.initialTime + "\n");
       writer.write(this.activity.countDown.remainingTime + "\n");
-      writer.write(DictionaryThread.currentInstance.currentNineLetter.word + "\n");
-      writer.write(DictionaryThread.currentInstance.currentNineLetter.shuffled + "\n");
-      for (String word : DictionaryThread.currentInstance.validWords)
+      writer.write(this.activity.engine.currentNineLetter.word + "\n");
+      writer.write(this.activity.engine.currentNineLetter.shuffled + "\n");
+      for (String word : this.activity.engine.validWords)
         writer.write(word + "\n");
       writer.write("@@PLAYERWORDS@@\n");
       for (PlayerWord word : this.activity.playerWords) {
@@ -132,10 +134,10 @@ public class SavedGame {
     }
 
     // Populate the game with the words, letter, etc.
-    DictionaryThread.currentInstance.currentNineLetter = new NineLetterWord(currentNineLetter);
-    DictionaryThread.currentInstance.currentNineLetter.setShuffledWord(currentShuffled);
+    this.activity.engine.currentNineLetter = new NineLetterWord(currentNineLetter);
+    this.activity.engine.currentNineLetter.setShuffledWord(currentShuffled);
     this.activity.targetGrid.setLetters(currentShuffled);
-    DictionaryThread.currentInstance.validWords = validWords;
+    this.activity.engine.validWords = validWords;
     this.activity.InitPlayerWords();
     for (PlayerWord word : playerWords)
       this.activity.playerWords.add(word);

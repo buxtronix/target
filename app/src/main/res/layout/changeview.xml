@@ -26,7 +26,7 @@
 				android:paddingLeft="15dp"
 				android:textStyle="bold"
 				android:textColor="#000000" />
-			<TextView android:text="v1.60: Updated for current Android versions. Menu button now opens a popup, Google definitions open in your browser, shuffled grids are saved."
+			<TextView android:text="v1.60: Updated for current Android versions. Menu button now opens a popup, Google definitions open in your browser, shuffled grids are saved, definition lookups retry when a dictionary server is down."
 				android:layout_width="fill_parent"
 				android:layout_height="wrap_content"
 				android:paddingLeft="15dp"

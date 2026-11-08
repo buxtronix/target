@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
-	android:layout_width="wrap_content"
-	android:layout_height="wrap_content">
+	xmlns:app="http://schemas.android.com/apk/res-auto">
 
-	<PreferenceCategory android:title="General options">
+	<PreferenceCategory
+			app:iconSpaceReserved="false" android:title="General options">
 
 		<ListPreference
+			app:iconSpaceReserved="false"
 			android:defaultValue="0"
 			android:dialogTitle="Select Dictionary"
 			android:entries="@array/dictionarynames"
@@ -15,20 +16,23 @@
 			android:title="Select dictionary" />
 
 		<CheckBoxPreference
+			app:iconSpaceReserved="false"
 			android:defaultValue="true"
 			android:key="wakelock"
 			android:title="Keep screen on" />
 
 		<CheckBoxPreference
+			app:iconSpaceReserved="false"
 			android:defaultValue="true"
 			android:key="sounds"
 			android:summary="Enable sound in main game"
 			android:title="Sound" />
 		<CheckBoxPreference
+			app:iconSpaceReserved="false"
 			android:defaultValue="false"
 			android:key="invert"
 			android:summary="Puts grid at the bottom"
 			android:title="Invert layout" />
 	</PreferenceCategory>
 
-</PreferenceScreen>  
+</PreferenceScreen>

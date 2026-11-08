@@ -3,6 +3,7 @@ package net.cactii.target;
 import java.util.ArrayList;
 
 import android.app.Activity;
+import android.content.Context;
 import android.graphics.Typeface;
 import android.text.Spannable;
 import android.text.style.StrikethroughSpan;
@@ -19,15 +20,17 @@ import android.widget.TextView;
 
 public class WordAdapter extends BaseAdapter {
 
+  private final Context context;
   private LayoutInflater inflater;
   private ArrayList<PlayerWord> playerWords = new ArrayList<PlayerWord>();
   private Typeface face;
   
   public WordAdapter(Activity context, ArrayList<PlayerWord>wordList) {
     super();
+    this.context = context;
     this.inflater = LayoutInflater.from(context);
     this.playerWords = wordList;
-    this.face=Typeface.createFromAsset(MainActivity.currentInstance.getAssets(), "fonts/font.ttf");
+    this.face=Typeface.createFromAsset(context.getAssets(), "fonts/font.ttf");
   }
 
   public int getCount() {
@@ -60,7 +63,7 @@ public class WordAdapter extends BaseAdapter {
     playerWordItem.setText(playerWord.word);
     if (playerWord.willAnimate) {
       playerWordItem.setBackgroundColor(0x40FFFF00);
-      Animation animation = AnimationUtils.loadAnimation(MainActivity.currentInstance, R.anim.slidefromright);
+      Animation animation = AnimationUtils.loadAnimation(this.context, R.anim.slidefromright);
       playerWordItem.startAnimation(animation);
       playerWord.willAnimate = false;
     }
