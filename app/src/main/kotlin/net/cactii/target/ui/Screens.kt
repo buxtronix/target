@@ -27,6 +27,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -127,77 +128,52 @@ fun progressText(game: GameState?): String = when {
     else -> "${game.correctCount} of ${game.puzzle.answers.size} found"
 }
 
+@Composable
+private fun cardColors() = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
+
+/** The timed-game switch, shared by the new game and SMH screens. */
+@Composable
+private fun TimedCard(timed: Boolean, onTimed: (Boolean) -> Unit) {
+    Card(colors = cardColors()) {
+        Row(
+            Modifier.fillMaxWidth().toggleable(timed, role = Role.Switch, onValueChange = onTimed).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Timed game", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Beat the clock. Each word found adds time.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = timed, onCheckedChange = null)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewGameScreen(
     settings: Settings,
-    daily: List<DailyDay>,
-    currentDate: String?,
+    latest: DailyDay?,
     onRefreshDaily: () -> Unit,
+    onTimed: (Boolean) -> Unit,
     onStart: (Difficulty, Boolean) -> Unit,
-    onPlayDaily: (String, Boolean) -> Unit,
+    onOpenSmh: () -> Unit,
     onBack: () -> Unit,
     onSavedGames: () -> Unit,
     onOptions: () -> Unit,
     onHelp: () -> Unit,
 ) {
     var difficulty by rememberSaveable { mutableStateOf<Difficulty?>(null) }
-    var timed by rememberSaveable { mutableStateOf(settings.timedGame) }
     LaunchedEffect(Unit) { onRefreshDaily() }
-    val cardColors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
 
     SubScreen("New game", onBack) { padding ->
         CenteredColumn(padding) {
-            // Timing applies to whichever puzzle is started.
-            Card(colors = cardColors) {
-                Row(
-                    Modifier.fillMaxWidth().toggleable(timed, role = Role.Switch) { timed = it }.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Timed game", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Beat the clock. Each word found adds time.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(checked = timed, onCheckedChange = null)
-                }
-            }
+            TimedCard(settings.timedGame, onTimed)
 
-            Card(colors = cardColors) {
-                Column(Modifier.padding(vertical = 16.dp)) {
-                    Text(
-                        SmhPuzzle.SOURCE_NAME,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                    Text(
-                        "The Sydney Morning Herald's daily puzzle, with its own word list and targets.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    if (daily.isEmpty()) {
-                        CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
-                    }
-                    daily.forEachIndexed { i, day ->
-                        if (i == 1) {
-                            Text(
-                                "Past week",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
-                            )
-                        }
-                        DailyRow(day, latest = i == 0, current = day.date == currentDate) { onPlayDaily(day.date, timed) }
-                    }
-                }
-            }
-
-            Card(colors = cardColors) {
+            Card(colors = cardColors()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Random puzzle", style = MaterialTheme.typography.titleMedium)
                     Text("How many words to find?", style = MaterialTheme.typography.bodyMedium)
@@ -219,15 +195,71 @@ fun NewGameScreen(
                         TextButton(onClick = onOptions) { Text("Change") }
                     }
                     Button(
-                        onClick = { difficulty?.let { onStart(it, timed) } },
+                        onClick = { difficulty?.let { onStart(it, settings.timedGame) } },
                         enabled = difficulty != null,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                     ) { Text(if (difficulty == null) "Choose a word count" else "Start random puzzle") }
                 }
             }
+
+            Card(onClick = onOpenSmh, colors = cardColors()) {
+                ListItem(
+                    headlineContent = { Text(SmhPuzzle.SOURCE_NAME, style = MaterialTheme.typography.titleMedium) },
+                    supportingContent = {
+                        Text(
+                            latest?.let { "Latest: ${it.label} · ${progressText(it.game)}" }
+                                ?: "The Sydney Morning Herald's daily puzzle and the past week",
+                        )
+                    },
+                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onSavedGames, Modifier.weight(1f)) { Text("Saved games") }
                 OutlinedButton(onClick = onHelp, Modifier.weight(1f)) { Text("How to play") }
+            }
+        }
+    }
+}
+
+/** The newspaper puzzle: the latest one and the past week, with progress on each. */
+@Composable
+fun SmhScreen(
+    timed: Boolean,
+    daily: List<DailyDay>,
+    currentDate: String?,
+    onRefreshDaily: () -> Unit,
+    onTimed: (Boolean) -> Unit,
+    onPlay: (String, Boolean) -> Unit,
+    onBack: () -> Unit,
+) {
+    LaunchedEffect(Unit) { onRefreshDaily() }
+    SubScreen(SmhPuzzle.SOURCE_NAME, onBack) { padding ->
+        CenteredColumn(padding) {
+            Text(
+                "The Sydney Morning Herald's daily puzzle, with its own word list and targets. " +
+                    "Each day is downloaded from smh.com.au when you first open it.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TimedCard(timed, onTimed)
+            Card(colors = cardColors()) {
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    if (daily.isEmpty()) CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
+                    daily.forEachIndexed { i, day ->
+                        if (i == 1) {
+                            Text(
+                                "Past week",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
+                            )
+                        }
+                        DailyRow(day, latest = i == 0, current = day.date == currentDate) { onPlay(day.date, timed) }
+                    }
+                }
             }
         }
     }

@@ -23,6 +23,7 @@ private object Routes {
     const val GAME = "game"
     const val NEW_GAME = "new"
     const val SAVED = "saved"
+    const val SMH = "smh"
     const val OPTIONS = "options"
     const val DEFINE = "define/{word}"
     fun define(word: String) = "define/$word"
@@ -94,15 +95,27 @@ fun TargetApp(vm: GameViewModel) {
             val daily by vm.daily.collectAsStateWithLifecycle()
             NewGameScreen(
                 settings,
-                daily = daily,
-                currentDate = state.game?.puzzle?.date,
+                latest = daily.firstOrNull(),
                 onRefreshDaily = vm::refreshDaily,
+                onTimed = vm.settings::setTimedGame,
                 onStart = { d, timed -> vm.newGame(d, timed); nav.popBackStack(Routes.GAME, inclusive = false) },
-                onPlayDaily = { date, timed -> vm.playDaily(date, timed); nav.popBackStack(Routes.GAME, inclusive = false) },
+                onOpenSmh = { nav.navigate(Routes.SMH) },
                 onBack = { nav.back() },
                 onSavedGames = { nav.navigate(Routes.SAVED) { popUpTo(Routes.GAME) } },
                 onOptions = { nav.navigate(Routes.OPTIONS) },
                 onHelp = { showHelp = true },
+            )
+        }
+        composable(Routes.SMH) {
+            val daily by vm.daily.collectAsStateWithLifecycle()
+            SmhScreen(
+                timed = settings.timedGame,
+                daily = daily,
+                currentDate = state.game?.puzzle?.date,
+                onRefreshDaily = vm::refreshDaily,
+                onTimed = vm.settings::setTimedGame,
+                onPlay = { date, timed -> vm.playDaily(date, timed); nav.popBackStack(Routes.GAME, inclusive = false) },
+                onBack = { nav.back() },
             )
         }
         composable(Routes.SAVED) {
