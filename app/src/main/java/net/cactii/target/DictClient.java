@@ -1,6 +1,8 @@
 package net.cactii.target;
 
-import java.io.DataInputStream;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.net.Socket;
@@ -48,7 +50,7 @@ public class DictClient implements Runnable {
       this.socket = new Socket(DICT_SERVER, DICT_PORT);
    // Create input and output streams to socket
       PrintStream out = new PrintStream( this.socket.getOutputStream()) ;
-      DataInputStream in = new DataInputStream(this.socket.getInputStream());
+      BufferedReader in = new BufferedReader(new InputStreamReader(this.socket.getInputStream(), StandardCharsets.UTF_8));
       out.println("client \"" + DICT_CLIENT_NAME + "\"");
       out.println(String.format("define " + DICT_DATABASE + " \"%s\"", this.wordToDefine));
       String line;
@@ -75,7 +77,7 @@ public class DictClient implements Runnable {
     return result;
   }
   
-  private ArrayList<Definition> ProcessResults(DataInputStream in, String line) throws IOException {
+  private ArrayList<Definition> ProcessResults(BufferedReader in, String line) throws IOException {
     // int numDefs = Integer.parseInt(line.split(" ")[1]);
     ArrayList<Definition> definitions = new ArrayList<Definition>();
     Definition definition = null;

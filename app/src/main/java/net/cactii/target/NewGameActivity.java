@@ -16,14 +16,12 @@ import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
-import android.view.SubMenu;
 import android.view.View;
-import android.view.Window;
-import android.view.WindowManager;
 import android.view.View.OnClickListener;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
+import android.widget.PopupMenu;
 import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -54,12 +52,9 @@ public class NewGameActivity extends Activity {
   @Override
   public void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
-    // For now, a specific layout (fullscreen portrait)
-    this.requestWindowFeature(Window.FEATURE_NO_TITLE);
-    this.getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
-        WindowManager.LayoutParams.FLAG_FULLSCREEN);
     setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
     setContentView(R.layout.newgame);
+    SystemBars.applyInsets(this);
     //this.newGameFromSMH = (CheckBox)findViewById(R.id.newGameFromSMH);
     //this.newGameSMHLabel = (TextView)findViewById(R.id.newGameSMHLabel);
     this.newGameWordCount = (RadioGroup)findViewById(R.id.newGameWordCount);
@@ -116,7 +111,10 @@ public class NewGameActivity extends Activity {
     this.newGameMenu.setOnClickListener(new OnClickListener() {
       @Override
       public void onClick(View v) {
-        NewGameActivity.this.openOptionsMenu();
+        PopupMenu popup = new PopupMenu(NewGameActivity.this, v);
+        onCreateOptionsMenu(popup.getMenu());
+        popup.setOnMenuItemClickListener(NewGameActivity.this::onOptionsItemSelected);
+        popup.show();
       }
     });
 
@@ -189,8 +187,8 @@ public class NewGameActivity extends Activity {
   @Override
   public boolean onCreateOptionsMenu(Menu menu) {
     boolean supRetVal = super.onCreateOptionsMenu(menu);
-    SubMenu menu_loadgame = menu.addSubMenu(0, MENU_SAVELOAD, 0, "Load Game");
-    SubMenu menu_options = menu.addSubMenu(0, MENU_OPTIONS, 0, "Options");
+    MenuItem menu_loadgame = menu.add(0, MENU_SAVELOAD, 0, "Load Game");
+    MenuItem menu_options = menu.add(0, MENU_OPTIONS, 0, "Options");
     menu_options.setIcon(R.drawable.menu_options);
     return supRetVal;
   }

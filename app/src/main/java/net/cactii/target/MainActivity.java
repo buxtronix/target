@@ -6,29 +6,23 @@ import java.util.Collections;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.Dialog;
-import android.app.ProgressDialog;
-import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
-import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Looper;
 import android.os.Message;
-import android.os.PowerManager;
 import android.preference.PreferenceManager;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
-import android.view.SubMenu;
 import android.view.View;
-import android.view.Window;
 import android.view.WindowManager;
 import android.view.View.OnClickListener;
 import android.view.View.OnLongClickListener;
@@ -39,6 +33,7 @@ import android.view.animation.Animation.AnimationListener;
 import android.widget.AdapterView;
 import android.widget.Button;
 import android.widget.ListView;
+import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -46,8 +41,6 @@ import android.widget.AdapterView.OnItemClickListener;
 
 public class MainActivity extends Activity {
 
-  public static final int DIALOG_FETCHING = 0;
-  public static final int DIALOG_DOWNLOADING = 1;
   public static final int CLEAR_TEXTBOX = 100;
   
   public static final int ACTIVITY_NEWGAME = 7;
@@ -69,8 +62,6 @@ public class MainActivity extends Activity {
   // 'Clear' button
   private Button clearWord;
   
-  // 'Fetching words' dialog
-  private ProgressDialog progressDialog;
   public ProgressBar countDownBar;
   public CountDown countDown;
   public TextView timeRemaining;
@@ -107,8 +98,6 @@ public class MainActivity extends Activity {
   public SharedPreferences preferences;
   public SharedPreferences.Editor prefeditor = null;
   
-  private PowerManager.WakeLock wakeLock;
-  
   // Saved game
   public SavedGame savedGame = null;
   
@@ -123,10 +112,6 @@ public class MainActivity extends Activity {
   public void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
     
-    // For now, a specific layout (fullscreen portrait)
-    this.requestWindowFeature(Window.FEATURE_NO_TITLE);
-    this.getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
-        WindowManager.LayoutParams.FLAG_FULLSCREEN);
     setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
 
     MainActivity.setCurrent(this);
@@ -136,6 +121,7 @@ public class MainActivity extends Activity {
     } else {
       setContentView(R.layout.main);
     }
+    SystemBars.applyInsets(this);
     this.targetGrid = (TargetGridView)findViewById(R.id.targetGrid);
     this.targetGrid.mContext = this;
     this.enteredWordBox = (TextView)findViewById(R.id.enteredWord);
@@ -161,9 +147,6 @@ public class MainActivity extends Activity {
     
     this.preferences = PreferenceManager.getDefaultSharedPreferences(this);
     this.prefeditor = preferences.edit();
-    
-    PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
-    this.wakeLock = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "Target");
     
     newVersionCheck();
     this.savedGame = new SavedGame(this);
@@ -192,7 +175,7 @@ public class MainActivity extends Activity {
     this.helpButton.setOnClickListener(new OnClickListener() {
       @Override
       public void onClick(View v) {
-        MainActivity.this.openOptionsMenu();
+        MainActivity.this.showGameMenu(v);
       }
     });
 
@@ -249,7 +232,7 @@ public class MainActivity extends Activity {
     this.setGameState(false);
   }
   
-  public Handler newWordReadyHandler = new Handler() {
+  public Handler newWordReadyHandler = new Handler(Looper.getMainLooper()) {
     public void handleMessage(Message msg) {
       switch (msg.what) {
       case DictionaryThread.MESSAGE_HAVE_NINELETTER : {
@@ -340,19 +323,16 @@ public class MainActivity extends Activity {
   public void onPause() {
     this.savedGame.Save();
     this.countDown.pause();
-    if (this.wakeLock.isHeld())
-      this.wakeLock.release();
+    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     Log.d("Target", "Paused game");
     super.onPause();
   }
   
   public void onResume() {
-	if (this.countDown.active || this.targetGrid.gameActive)
-		this.countDown.resume();
-    if (this.preferences.getBoolean("wakelock", true)) {
-      Log.d("Target", "Getting wake lock.");
-      this.wakeLock.acquire(600000);
-    }
+    if (this.countDown.active || this.targetGrid.gameActive)
+      this.countDown.resume();
+    if (this.preferences.getBoolean("wakelock", true))
+      getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     boolean sounds = preferences.getBoolean("sounds", true);
     this.clearWord.setSoundEffectsEnabled(sounds);
     this.submitWord.setSoundEffectsEnabled(sounds);
@@ -362,28 +342,6 @@ public class MainActivity extends Activity {
     super.onResume();
   }
     
-  @Override
-  protected Dialog onCreateDialog(int id) {
-    if (id == DIALOG_FETCHING) {
-      progressDialog = new ProgressDialog(this);
-      progressDialog.setTitle("Fetching words");
-      progressDialog.setMessage("Please wait...");
-      progressDialog.setIndeterminate(false);
-      progressDialog.setCancelable(true);
-      return progressDialog;
-    } else if (id == DIALOG_DOWNLOADING) {
-      progressDialog = new ProgressDialog(this);
-      progressDialog.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
-      progressDialog.setTitle("Downloading puzzle");
-      progressDialog.setMessage("Please wait...");
-      progressDialog.setIndeterminate(true);
-      progressDialog.setProgress(0);
-      progressDialog.setMax(100);
-      return progressDialog;
-    }
-    return null;
-  }
-
   // Sets the game to active or inactive by disabling/enabling the controls
   public void setGameState(boolean state) {
     this.targetGrid.setActive(state);
@@ -462,34 +420,30 @@ public class MainActivity extends Activity {
   private static final int MENU_OPTIONS = 4;
   private static final int MENU_SHUFFLE = 5;
 
-  @Override
-  public void openOptionsMenu() {
-    super.openOptionsMenu();
-    Configuration config = getResources().getConfiguration();
-    if ((config.screenLayout & Configuration.SCREENLAYOUT_SIZE_MASK) > Configuration.SCREENLAYOUT_SIZE_LARGE) {
-      int originalScreenLayout = config.screenLayout;
-      config.screenLayout = Configuration.SCREENLAYOUT_SIZE_LARGE;
-      super.openOptionsMenu();
-      config.screenLayout = originalScreenLayout;
-    } else {
-      super.openOptionsMenu();
-    }
+  // Shows the game menu as a popup anchored to the given view. Most devices
+  // no longer have a hardware menu key, so this is the main way in.
+  public void showGameMenu(View anchor) {
+    PopupMenu popup = new PopupMenu(this, anchor);
+    Menu menu = popup.getMenu();
+    onCreateOptionsMenu(menu);
+    onPrepareOptionsMenu(menu);
+    popup.setOnMenuItemClickListener(this::onOptionsItemSelected);
+    popup.show();
   }
 
   @Override
   public boolean onCreateOptionsMenu(Menu menu) {
     boolean supRetVal = super.onCreateOptionsMenu(menu);
-    SubMenu menu_new = menu.addSubMenu(0, MENU_NEWWORD, 0, "New game");
+    MenuItem menu_new = menu.add(0, MENU_NEWWORD, 0, "New game");
     menu_new.setIcon(R.drawable.menu_new);
-    SubMenu menu_saveload = menu.addSubMenu(0, MENU_SAVELOAD, 0, "Save/Load game");
+    MenuItem menu_saveload = menu.add(0, MENU_SAVELOAD, 0, "Save/Load game");
     menu_saveload.setIcon(R.drawable.menu_saveload);
-    SubMenu menu_score = menu.addSubMenu(0, MENU_SCORE, 0, "Score game");
+    MenuItem menu_score = menu.add(0, MENU_SCORE, 0, "Score game");
     menu_score.setIcon(R.drawable.menu_score);
-    SubMenu shuffle = menu.addSubMenu(0, MENU_SHUFFLE, 0, "Shuffle grid");
-    //menu_score.setIcon(R.drawable.menu_suffle);
-    SubMenu menu_options = menu.addSubMenu(0, MENU_OPTIONS, 0, "Options");
+    MenuItem shuffle = menu.add(0, MENU_SHUFFLE, 0, "Shuffle grid");
+    MenuItem menu_options = menu.add(0, MENU_OPTIONS, 0, "Options");
     menu_options.setIcon(R.drawable.menu_options);
-    SubMenu menu_help = menu.addSubMenu(0, MENU_INSTRUCTIONS, 0, "Help");
+    MenuItem menu_help = menu.add(0, MENU_INSTRUCTIONS, 0, "Help");
     menu_help.setIcon(R.drawable.menu_help);
     return supRetVal;
   }   
@@ -575,20 +529,17 @@ public class MainActivity extends Activity {
     }
 
     msg.what = DictionaryThread.MESSAGE_GET_NINELETTER;
-    switch (extras.getInt(NewGameActivity.NEWGAME_INTENT_WORDCOUNT)) {
-    case R.id.newWordCount1 :
+    int wordCount = extras.getInt(NewGameActivity.NEWGAME_INTENT_WORDCOUNT);
+    if (wordCount == R.id.newWordCount1) {
       msg.arg1 = 1;
       msg.arg2 = 30;
-      break;
-    case R.id.newWordCount30 :
+    } else if (wordCount == R.id.newWordCount30) {
       msg.arg1 = 30;
       msg.arg2 = 75;
-      break;
-    case R.id.newWordCount75 :
+    } else if (wordCount == R.id.newWordCount75) {
       msg.arg1 = 75;
       msg.arg2 = 500;
-      break;
-    default :
+    } else {
       return;
     }
     this.InitPlayerWords();

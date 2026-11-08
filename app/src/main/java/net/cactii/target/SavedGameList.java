@@ -16,7 +16,6 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.Window;
 import android.widget.ListAdapter;
 
 public class SavedGameList extends ListActivity {
@@ -26,10 +25,10 @@ public class SavedGameList extends ListActivity {
 	@Override
 	public void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
-		this.requestWindowFeature(Window.FEATURE_NO_TITLE);
 		this.mAdapter = new SavedGameListAdapter(this);
 		this.getListView().setBackgroundColor(0xFFFFFFFF);
 		setListAdapter(this.mAdapter);
+		SystemBars.applyInsets(this);
 	}
 	
 	public void DeleteGame(final String filename) {

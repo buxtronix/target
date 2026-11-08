@@ -3,6 +3,7 @@ package net.cactii.target;
 import java.util.Date;
 
 import android.os.Handler;
+import android.os.Looper;
 import android.os.Message;
 import android.view.View;
 import android.widget.ProgressBar;
@@ -150,7 +151,7 @@ public class CountDown {
     this.progressBar.setBackgroundColor(color);
   }
   
-  public Handler timerHandler = new Handler() {
+  public Handler timerHandler = new Handler(Looper.getMainLooper()) {
     public void handleMessage(Message msg) {
       if (CountDown.this.active && CountDown.this.enabled) {
         Date curTime = new Date();

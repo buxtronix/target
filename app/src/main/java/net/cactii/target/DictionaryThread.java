@@ -58,7 +58,7 @@ public class DictionaryThread implements Runnable {
     MainActivity.currentInstance.newWordReadyHandler.sendMessage(message);
 
     // Handler must be created in the thread (ie inside the run() method)
-    messageHandler = new Handler() {
+    messageHandler = new Handler(Looper.myLooper()) {
       public void handleMessage(Message msg) {
         switch(msg.what) {
           case MESSAGE_GET_NINELETTER : {
@@ -67,7 +67,7 @@ public class DictionaryThread implements Runnable {
             int maxSize = msg.arg2;
             int attempts = 0;
             do {
-              int random = (int) (Math.random() * nineLetterWords.size()-1);
+              int random = (int) (Math.random() * nineLetterWords.size());
               currentNineLetter = nineLetterWords.get(random);
               if (attempts++ > 100)
                 break;

@@ -7,10 +7,9 @@ import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Looper;
 import android.os.Message;
 import android.view.View;
-import android.view.Window;
-import android.view.WindowManager;
 import android.view.View.OnClickListener;
 import android.view.ViewGroup.LayoutParams;
 import android.widget.Button;
@@ -38,12 +37,9 @@ public class DefineActivity extends Activity {
   public void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
 
-    // For now, a specific layout (fullscreen portrait)
-    this.requestWindowFeature(Window.FEATURE_NO_TITLE);
-    this.getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
-        WindowManager.LayoutParams.FLAG_FULLSCREEN);
     
     setContentView(R.layout.define);
+    SystemBars.applyInsets(this);
     DefineActivity.setCurrent(this);
     this.headerView = (TextView)findViewById(R.id.defineHeader);
     this.defineView = (TextView)findViewById(R.id.defineText);
@@ -63,7 +59,7 @@ public class DefineActivity extends Activity {
     }
   }
   
-  public Handler handler = new Handler() {
+  public Handler handler = new Handler(Looper.getMainLooper()) {
     @SuppressWarnings("unchecked")
     public void handleMessage(Message msg) {
       ArrayList<DictClient.Definition> definitions;
