@@ -3,7 +3,9 @@ package net.cactii.target;
 import java.util.ArrayList;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.net.Uri;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
@@ -13,6 +15,7 @@ import android.view.View;
 import android.view.View.OnClickListener;
 import android.view.ViewGroup.LayoutParams;
 import android.widget.Button;
+import android.widget.Toast;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -107,10 +110,16 @@ public class DefineActivity extends Activity {
       gb.setOnClickListener(new OnClickListener() {
 
         public void onClick(View v) {
-          Intent myIntent = null;
-          myIntent = new Intent(DefineActivity.this, GoogleDefineActivity.class);
-          myIntent.putExtra("net.cactii.target.wordToDefine", wordToDefine.toLowerCase());
-          startActivity(myIntent);
+          // Google's results page needs JavaScript and a real browser, so
+          // hand the search off to the user's browser rather than a WebView.
+          Uri uri = Uri.parse("https://www.google.com/search?q=define:"
+              + Uri.encode(wordToDefine.toLowerCase()));
+          try {
+            startActivity(new Intent(Intent.ACTION_VIEW, uri));
+          } catch (ActivityNotFoundException e) {
+            Toast.makeText(DefineActivity.this, "No web browser available.",
+                Toast.LENGTH_SHORT).show();
+          }
         }
         
       });

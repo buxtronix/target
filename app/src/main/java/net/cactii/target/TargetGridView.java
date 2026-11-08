@@ -256,8 +256,12 @@ public class TargetGridView extends View implements OnTouchListener {
 
       }
     }
+    // Keep the game's record in step so the shuffled order is what gets saved.
+    DictionaryThread dict = DictionaryThread.currentInstance;
+    if (dict != null && dict.currentNineLetter != null)
+      dict.currentNineLetter.setShuffledWord(this.letters);
     invalidate();
-    Log.d("target", "Letters are: " + otherLetters.toString());
+    Log.d("Target", "Letters are: " + this.letters);
   }
 
   // Returns the string of the currently tapped out word
