@@ -27,11 +27,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import net.cactii.target.GameUiState
 import net.cactii.target.data.Settings
 import net.cactii.target.game.GameState
+import net.cactii.target.game.PuzzleDates
+import net.cactii.target.game.SmhPuzzle
 
 /** Everything the game screen can ask for. */
 class GameActions(
@@ -64,19 +69,38 @@ class GameActions(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GameScreen(state: GameUiState, settings: Settings, actions: GameActions) {
+fun GameScreen(state: GameUiState, settings: Settings, onMessageShown: () -> Unit, actions: GameActions) {
     var menuOpen by remember { mutableStateOf(false) }
     var confirmFinish by remember { mutableStateOf(false) }
     var lookUp by rememberSaveable { mutableStateOf<String?>(null) }
     val game = state.game
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            snackbar.showSnackbar(it, withDismissAction = true)
+            onMessageShown()
+        }
+    }
 
     PaperBackground {
         Scaffold(
             containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onBackground,
+            snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 TopAppBar(
-                    title = { Text("Target", fontWeight = FontWeight.Bold) },
+                    title = {
+                        Column {
+                            Text("Target", fontWeight = FontWeight.Bold)
+                            game?.puzzle?.date?.let {
+                                Text(
+                                    "${SmhPuzzle.SOURCE_NAME} · ${PuzzleDates.label(it)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                     actions = {
                         IconButton(onClick = actions.shuffle, enabled = state.playing) {
@@ -261,7 +285,11 @@ fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit
                         "button to finish and see how you did.\n\n" +
                         "Your game is saved whenever you leave the app.",
                     "Version" to versionName,
-                    "Privacy" to "This app does not collect or transmit any personal data. Definitions are looked up on dict.org.",
+                    "SMH Target Time" to "The newspaper puzzle comes from the Sydney Morning Herald's website " +
+                        "(smh.com.au), using its word list and targets. The latest puzzle and the past week are available; " +
+                        "each is downloaded when you first open it.",
+                    "Privacy" to "This app does not collect or transmit any personal data. It downloads newspaper puzzles " +
+                        "from smh.com.au and looks up definitions on dict.org.",
                     "Licence" to "GNU General Public License v3\nhttps://www.gnu.org/licenses/gpl-3.0.en.html",
                     "Project" to "https://github.com/buxtronix/target",
                     "Author" to "Ben Buxton",
@@ -274,7 +302,8 @@ fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit
 }
 
 private val CHANGES = listOf(
-    "v2.0" to "Rebuilt for modern Android: new look, dark mode, landscape and tablet layouts, and a proper menu bar.",
+    "v2.0" to "Rebuilt for modern Android: new look, dark mode, landscape and tablet layouts, and a proper menu bar. " +
+        "The SMH Target Time puzzle is back: play the latest one or any from the past week.",
     "v1.60" to "Updated for current Android versions. Shuffled grids are saved, definition lookups retry when a dictionary server is down.",
     "v1.59" to "Tablet issues fixed.",
     "v1.58" to "Layout improvements, restored menu access, grid shuffle.",

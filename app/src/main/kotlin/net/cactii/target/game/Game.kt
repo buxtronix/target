@@ -3,15 +3,24 @@ package net.cactii.target.game
 /** Minimum length of an answer. */
 const val MIN_WORD_LENGTH = 4
 
+/** A score to aim for, e.g. "Good: 20 words". */
+data class Target(val label: String, val words: Int)
+
 /**
  * One puzzle: a nine-letter [word], its letters as laid out in the grid
  * ([letters], with the centre letter at index 4), and every other word that can
- * be made from them ([validWords], not including the nine-letter word).
+ * be made from them ([validWords], not including [word]; it may include a
+ * second nine-letter word).
+ *
+ * Newspaper puzzles carry their own [customTargets] and the [date] they were
+ * published (yyyy-MM-dd); random puzzles have neither.
  */
 data class Puzzle(
     val word: String,
     val letters: String,
     val validWords: List<String>,
+    val customTargets: List<Target>? = null,
+    val date: String? = null,
 ) {
     init {
         require(word.length == 9 && letters.length == 9) { "Puzzle needs nine letters" }
@@ -22,9 +31,13 @@ data class Puzzle(
     /** Every accepted answer, including the nine-letter word. */
     val answers: Set<String> by lazy { validWords.toSet() + word }
 
-    val goodTarget: Int get() = answers.size / 2
-    val veryGoodTarget: Int get() = answers.size * 3 / 4
-    val excellentTarget: Int get() = answers.size
+    /** The targets to show, lowest first: the newspaper's own, or half, three quarters and all. */
+    val targets: List<Target>
+        get() = customTargets ?: listOf(
+            Target("Good", answers.size / 2),
+            Target("Very good", answers.size * 3 / 4),
+            Target("Excellent", answers.size),
+        )
 
     /** The same puzzle with the eight outer letters rearranged. */
     fun shuffled(random: kotlin.random.Random = kotlin.random.Random): Puzzle {
@@ -71,14 +84,9 @@ data class GameState(
             return missed
         }
 
-    /** The rating earned so far, or null below "Good". */
-    val rating: Rating?
-        get() = when {
-            correctCount >= puzzle.excellentTarget -> Rating.EXCELLENT
-            correctCount >= puzzle.veryGoodTarget -> Rating.VERY_GOOD
-            correctCount >= puzzle.goodTarget -> Rating.GOOD
-            else -> null
-        }
+    /** The highest target reached so far, or null if none yet. */
+    val rating: Target?
+        get() = puzzle.targets.lastOrNull { correctCount >= it.words }
 
     companion object {
         /** A new game; timed games get four seconds per possible word. */
@@ -88,8 +96,6 @@ data class GameState(
         }
     }
 }
-
-enum class Rating(val label: String) { GOOD("Good"), VERY_GOOD("Very good"), EXCELLENT("Excellent") }
 
 sealed interface SubmitResult {
     data object TooShort : SubmitResult

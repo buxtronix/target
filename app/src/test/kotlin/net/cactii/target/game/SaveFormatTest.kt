@@ -45,6 +45,20 @@ class SaveFormatTest {
         assertEquals(untimed, SaveFormat.decode(SaveFormat.encode(untimed)))
     }
 
+    @Test fun roundTripsNewspaperPuzzles() {
+        val puzzle = Puzzle(
+            "MOMENTOUS", "MNETSOUOM", listOf("MESON", "MOONSET"),
+            customTargets = listOf(Target("Average", 1), Target("Good", 2), Target("Perfect", 3)),
+            date = "2026-11-08",
+        )
+        val game = GameState(puzzle, listOf("MESON"))
+        val text = SaveFormat.encode(game)
+        assertTrue("@@META@@" in text)
+        assertEquals(game, SaveFormat.decode(text))
+        // Random puzzles keep the 1.x format exactly.
+        assertFalse("@@META@@" in SaveFormat.encode(GameState(puzzle.copy(customTargets = null, date = null))))
+    }
+
     @Test fun rejectsBrokenSaves() {
         assertNull(SaveFormat.decode(""))
         assertNull(SaveFormat.decode("active\n0\n0\nSHORT\nWORD\nX\n"))

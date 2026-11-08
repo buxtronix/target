@@ -27,9 +27,10 @@ class GameTest {
     @Test fun targetsMatchTheOriginalGame() {
         // Five valid words plus the nine-letter word.
         assertEquals(6, puzzle.answers.size)
-        assertEquals(3, puzzle.goodTarget)
-        assertEquals(4, puzzle.veryGoodTarget)
-        assertEquals(6, puzzle.excellentTarget)
+        assertEquals(
+            listOf(Target("Good", 3), Target("Very good", 4), Target("Excellent", 6)),
+            puzzle.targets,
+        )
     }
 
     @Test fun rejectsRuleBreakersWithoutChangingTheGame() {
@@ -75,7 +76,7 @@ class GameTest {
         val (done, result) = game.submit("NORTHWEST")
         assertEquals(SubmitResult.Complete, result)
         assertTrue(done.finished)
-        assertEquals(Rating.EXCELLENT, done.rating)
+        assertEquals("Excellent", done.rating?.label)
         assertTrue(done.missedWords.isEmpty())
     }
 
@@ -83,6 +84,18 @@ class GameTest {
         val game = GameState.start(puzzle, timed = false).submit("THORN").first.copy(finished = true)
         assertEquals(listOf("NORTHWEST", "NORTH", "THROW", "OTHER", "THEN"), game.missedWords)
         assertNull(game.rating)
+    }
+
+    @Test fun newspaperTargetsReplaceTheDefaults() {
+        val smh = puzzle.copy(
+            customTargets = listOf(Target("Average", 2), Target("Good", 3), Target("Excellent", 5), Target("Perfect", 6)),
+        )
+        var game = GameState.start(smh, timed = false)
+        assertNull(game.rating)
+        game = game.submit("NORTH").first.submit("THORN").first
+        assertEquals("Average", game.rating?.label)
+        game = game.submit("THROW").first
+        assertEquals("Good", game.rating?.label)
     }
 
     @Test fun finishedGamesAcceptNothing() {

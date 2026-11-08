@@ -15,12 +15,16 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.cactii.target.data.AndroidWordFiles
+import net.cactii.target.data.DailyFetch
+import net.cactii.target.data.DailyStore
+import net.cactii.target.data.SmhClient
 import net.cactii.target.data.SaveStore
 import net.cactii.target.data.SavedSlot
 import net.cactii.target.data.SettingsStore
 import net.cactii.target.game.Dictionary
 import net.cactii.target.game.Difficulty
 import net.cactii.target.game.GameState
+import net.cactii.target.game.PuzzleDates
 import net.cactii.target.game.Spelling
 import net.cactii.target.game.SubmitResult
 import net.cactii.target.game.submit
@@ -38,6 +42,8 @@ data class GameUiState(
     /** Grid indices of the letters picked so far, in order. */
     val selection: List<Int> = emptyList(),
     val flash: Flash? = null,
+    /** A one-off message for a snackbar, e.g. a failed download. */
+    val message: String? = null,
 ) {
     val currentWord: String
         get() = game?.let { g -> selection.map { g.puzzle.letters[it] }.joinToString("") } ?: ""
@@ -45,18 +51,26 @@ data class GameUiState(
     val playing: Boolean get() = game != null && !game.finished
 }
 
+/** One day of the newspaper puzzle and the player's progress on it, if started. */
+data class DailyDay(val date: String, val label: String, val game: GameState?)
+
 class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     val settings = SettingsStore(app)
     private val saves = SaveStore(app.filesDir)
     // All save-file work runs one task at a time, in order.
     private val saveDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val dailyStore = DailyStore(app.filesDir)
     private val wordFiles = AndroidWordFiles(app)
     private var dictionary: Dictionary? = null
     private var dictionarySpelling: Spelling? = null
 
     private val _state = MutableStateFlow(GameUiState())
     val state: StateFlow<GameUiState> = _state.asStateFlow()
+
+    private val _daily = MutableStateFlow<List<DailyDay>>(emptyList())
+    /** The latest newspaper puzzle and the six days before it, newest first. */
+    val daily: StateFlow<List<DailyDay>> = _daily.asStateFlow()
 
     private var timerJob: Job? = null
     private var gameVisible = false
@@ -131,6 +145,46 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- Newspaper puzzles ----
+
+    /** Works out the current week of puzzles (by today's date in Sydney) and the progress on each. */
+    fun refreshDaily() {
+        viewModelScope.launch {
+            val dates = PuzzleDates.recent(PuzzleDates.latest())
+            val days = withContext(saveDispatcher) {
+                dailyStore.keepOnly(dates)
+                dates.map { DailyDay(it, PuzzleDates.label(it), dailyStore.load(it)) }
+            }
+            _daily.value = days
+        }
+    }
+
+    /** Plays the newspaper puzzle for [date]: resumes it if already started, otherwise downloads it. */
+    fun playDaily(date: String, timed: Boolean) {
+        if (_state.value.game?.puzzle?.date == date) return
+        settings.setTimedGame(timed)
+        _state.update { it.copy(loading = true, selection = emptyList(), flash = null) }
+        viewModelScope.launch {
+            val stored = withContext(saveDispatcher) { dailyStore.load(date) }
+            val game = stored ?: when (val result = SmhClient.fetch(date)) {
+                is DailyFetch.Found -> GameState.start(result.puzzle, timed)
+                DailyFetch.NotPublished -> null.also { fail("There's no puzzle for ${PuzzleDates.label(date)}.") }
+                DailyFetch.Unreadable -> null.also { fail("Couldn't read the puzzle from smh.com.au. The site may have changed.") }
+                DailyFetch.NetworkError -> null.also { fail("Couldn't reach smh.com.au. Check your connection.") }
+            }
+            if (game != null) {
+                _state.update { it.copy(loading = false, game = game) }
+                save()
+                updateTimer()
+                refreshDaily()
+            }
+        }
+    }
+
+    private fun fail(message: String) = _state.update { it.copy(loading = false, message = message) }
+
+    fun messageShown() = _state.update { it.copy(message = null) }
+
     private fun dictionary(): Dictionary {
         val spelling = settings.settings.value.spelling
         if (dictionary == null || dictionarySpelling != spelling) {
@@ -179,7 +233,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun save() {
         val game = _state.value.game ?: return
-        viewModelScope.launch(saveDispatcher) { saves.saveCurrent(game) }
+        viewModelScope.launch(saveDispatcher) {
+            saves.saveCurrent(game)
+            // Newspaper puzzles also keep their own per-day copy.
+            dailyStore.save(game)
+        }
     }
 
     suspend fun savedSlots(): List<SavedSlot> = withContext(saveDispatcher) { saves.slots() }
@@ -201,6 +259,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         // viewModelScope is already cancelled here, so save synchronously.
-        _state.value.game?.let(saves::saveCurrent)
+        _state.value.game?.let {
+            saves.saveCurrent(it)
+            dailyStore.save(it)
+        }
     }
 }

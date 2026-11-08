@@ -74,6 +74,7 @@ fun TargetApp(vm: GameViewModel) {
             }
             GameScreen(
                 state, settings,
+                onMessageShown = vm::messageShown,
                 GameActions(
                     tapLetter = vm::tapLetter,
                     delete = vm::deleteLetter,
@@ -90,9 +91,14 @@ fun TargetApp(vm: GameViewModel) {
             )
         }
         composable(Routes.NEW_GAME) {
+            val daily by vm.daily.collectAsStateWithLifecycle()
             NewGameScreen(
                 settings,
+                daily = daily,
+                currentDate = state.game?.puzzle?.date,
+                onRefreshDaily = vm::refreshDaily,
                 onStart = { d, timed -> vm.newGame(d, timed); nav.popBackStack(Routes.GAME, inclusive = false) },
+                onPlayDaily = { date, timed -> vm.playDaily(date, timed); nav.popBackStack(Routes.GAME, inclusive = false) },
                 onBack = { nav.back() },
                 onSavedGames = { nav.navigate(Routes.SAVED) { popUpTo(Routes.GAME) } },
                 onOptions = { nav.navigate(Routes.OPTIONS) },

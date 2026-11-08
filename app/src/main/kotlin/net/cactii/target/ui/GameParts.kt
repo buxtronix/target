@@ -136,9 +136,7 @@ fun LetterGrid(
 fun TargetsPanel(game: GameState, modifier: Modifier = Modifier, horizontal: Boolean = false) {
     val colors = LocalGameColors.current
     val p = game.puzzle
-    val entries = listOf(
-        "Good" to p.goodTarget, "Very good" to p.veryGoodTarget, "Excellent" to p.excellentTarget,
-    )
+    val entries = p.targets.map { it.label to it.words }
     val panel = Modifier.clip(RoundedCornerShape(8.dp)).background(colors.panel).padding(10.dp)
     if (horizontal) {
         Row(modifier.then(panel), horizontalArrangement = Arrangement.SpaceBetween) {
