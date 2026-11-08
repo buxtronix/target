@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""Builds Target's word lists from the English Speller Database (en-wl/wordlist).
+
+Writes these files into app/src/main/res/raw/ (see tools/wordlist/README.md):
+
+    words_common_a .. words_common_z   answers valid in British and American spelling
+    words_uk, words_us                 answers valid in only one of them
+    nineletterwords_common/_uk/_us     the nine-letter words puzzles are built from
+
+Usage:
+    tools/wordlist/build_wordlist.py --clone /tmp/en-wl     # clone the pinned commit and build
+    tools/wordlist/build_wordlist.py --wordlist ~/src/wordlist
+
+Standard library only. The output is deterministic for a given source commit.
+"""
+
+import argparse
+import collections
+import itertools
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import unicodedata
+
+# The en-wl/wordlist commit the committed lists were built from.
+PINNED_COMMIT = "1e5b7d3a72f47a71da5d28686c1dd4b397178485"
+REPO_URL = "https://github.com/en-wl/wordlist.git"
+
+# ---- Selection rules (see README.md for the reasoning) ----
+
+MIN_LENGTH, MAX_LENGTH = 4, 9
+
+# ESDB "size": 35 small ... 60 default speller ... 70 large ... 80 word-game words.
+ANSWER_MAX_SIZE = 70
+# Variant levels: 0 normal, 1-3 equal/preferred alternatives, 4 common variant.
+ANSWER_MAX_VARIANT = 4
+
+# Nine-letter words a puzzle is built around must be more familiar.
+NINE_MAX_SIZE = 60
+NINE_MAX_VARIANT = 1
+
+# Spelling codes and region tags for each dialect. Canadian ("C"/"CA") and
+# Australian ("D"/"AU") data aren't used: British covers Australian spelling
+# for the game, and the AU data carries an extra copyright notice.
+DIALECTS = {
+    "uk": {"spellings": {"_", "B", "Z"}, "regions": {"", "GB"}},
+    "us": {"spellings": {"_", "A"}, "regions": {"", "US"}},
+}
+
+# Parts of speech that aren't standalone words.
+NON_WORD_POS = {"abbr", "x", "pre", "suf", "wp", "we", "s"}
+# Forms made by adding -s/-es: noun plurals and third-person verbs.
+S_INFLECTIONS = {"ns", "nss", "ms", "vs", "vs2", "vs3", "vss", "ds", "pns", "wes"}
+EXCLUDED_POS_CLASSES = {"abbr", "abbr?"}
+EXCLUDED_USAGE = {"offensive-1", "offensive-2", "vulgar-1", "vulgar-3", "nonstandard"}
+# Only uncategorised words: no "hacker" slang, roman numerals and so on.
+ALLOWED_CATEGORIES = {""}
+
+WORD_RE = re.compile(r"^[a-z]+$")
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+DEFAULT_OUT = os.path.join(REPO_ROOT, "app", "src", "main", "res", "raw")
+
+
+def log(msg):
+    print(msg, file=sys.stderr)
+
+
+def deaccent(word):
+    """café -> cafe. Accented loanwords are common English words without their marks."""
+    return "".join(c for c in unicodedata.normalize("NFKD", word) if not unicodedata.combining(c))
+
+
+def prepare_source(args):
+    path = args.wordlist or args.clone
+    if args.clone and not os.path.isdir(os.path.join(path, ".git")):
+        log(f"Cloning {REPO_URL} into {path}")
+        subprocess.run(["git", "clone", "-q", REPO_URL, path], check=True)
+        subprocess.run(["git", "-C", path, "checkout", "-q", PINNED_COMMIT], check=True)
+    head = subprocess.run(["git", "-C", path, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    if head != PINNED_COMMIT:
+        msg = f"{path} is at {head or 'unknown'}, not the pinned commit {PINNED_COMMIT}"
+        if not args.allow_other_commit:
+            sys.exit(msg + " (use --allow-other-commit to build from it anyway, then update PINNED_COMMIT)")
+        log("Warning: " + msg)
+    db = os.path.join(path, "scowl.db")
+    if not os.path.exists(db):
+        log("Building scowl.db (takes a minute or two)")
+        subprocess.run([sys.executable, "combine.py", "create-db", "scowl.db"], cwd=path, check=True,
+                       stdout=subprocess.DEVNULL)
+    return db, head
+
+
+def load_rows(db):
+    con = sqlite3.connect(db)
+    query = """select word, size, spelling, variant_level, pos, coalesce(pos_class, ''),
+                      coalesce(category, ''), coalesce(region, ''), coalesce(usage_note, '')
+               from scowl_v0"""
+    rows = []
+    for word, size, spelling, level, pos, pos_class, category, region, usage in con.execute(query):
+        word = deaccent(word)
+        if not (MIN_LENGTH <= len(word) <= MAX_LENGTH and WORD_RE.match(word)):
+            continue  # capitalised, hyphenated, apostrophes, spaces, digits, wrong length
+        if pos in NON_WORD_POS or pos_class in EXCLUDED_POS_CLASSES:
+            continue
+        if category not in ALLOWED_CATEGORIES or usage in EXCLUDED_USAGE:
+            continue
+        rows.append((word, size, spelling, level, pos, region))
+    con.close()
+    return rows
+
+
+def read_excluded():
+    with open(os.path.join(HERE, "exclude.txt"), encoding="utf-8") as f:
+        return {line.strip() for line in f if line.strip() and not line.startswith("#")}
+
+
+def select(rows, dialect, max_size, max_variant, excluded):
+    """Words for one dialect. A word ending in s is left out when it is most
+    commonly an -s inflection (a plural or "he runs"): its smallest size as
+    one of those forms is below its smallest size as anything else."""
+    spellings, regions = dialect["spellings"], dialect["regions"]
+    inflected = collections.defaultdict(lambda: 999)
+    base = collections.defaultdict(lambda: 999)
+    for word, size, spelling, level, pos, region in rows:
+        if size > max_size or level > max_variant or spelling not in spellings or region not in regions:
+            continue
+        table = inflected if pos in S_INFLECTIONS else base
+        table[word] = min(table[word], size)
+    words = set()
+    for word in set(inflected) | set(base):
+        if word in excluded:
+            continue
+        if word.endswith("s") and inflected[word] < base[word]:
+            continue
+        words.add(word)
+    return words
+
+
+def subset_signatures(word):
+    """Sorted-letter signatures of every sub-multiset of word's letters, 4 letters or more."""
+    sigs = set()
+    for n in range(MIN_LENGTH, len(word) + 1):
+        for combo in itertools.combinations(sorted(word), n):
+            sigs.add("".join(combo))
+    return sigs
+
+
+def centre_counts(word, by_signature):
+    """For each letter of word, how many answers there are with it as the centre
+    letter: exactly what the app's Dictionary.answersFor would find."""
+    found = set()
+    for sig in subset_signatures(word):
+        found.update(by_signature.get(sig, ()))
+    found.discard(word)
+    return [min(255, sum(1 for w in found if c in w)) for c in word]
+
+
+def index(words):
+    by_signature = collections.defaultdict(list)
+    for w in words:
+        by_signature["".join(sorted(w))].append(w)
+    return by_signature
+
+
+def write_list(path, words):
+    with open(path, "w", encoding="ascii", newline="\n") as f:
+        for w in sorted(words):
+            f.write(w.upper() + "\n")
+
+
+def write_nine(path, words, lexicon):
+    by_signature = index(lexicon)
+    with open(path, "wb") as f:
+        for w in sorted(words):
+            f.write(w.upper().encode("ascii"))
+            f.write(bytes(centre_counts(w, by_signature)))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--wordlist", help="path to an existing en-wl/wordlist checkout")
+    source.add_argument("--clone", help="clone the pinned commit into this directory (if not already there)")
+    parser.add_argument("--out", default=DEFAULT_OUT, help="output directory (default: the app's res/raw)")
+    parser.add_argument("--allow-other-commit", action="store_true", help="build from a checkout at another commit")
+    args = parser.parse_args()
+
+    db, head = prepare_source(args)
+    rows = load_rows(db)
+    excluded = read_excluded()
+    log(f"Source {head}: {len(rows)} candidate rows")
+
+    answers = {d: select(rows, cfg, ANSWER_MAX_SIZE, ANSWER_MAX_VARIANT, excluded) for d, cfg in DIALECTS.items()}
+    nine = {d: {w for w in select(rows, cfg, NINE_MAX_SIZE, NINE_MAX_VARIANT, excluded) if len(w) == 9}
+            for d, cfg in DIALECTS.items()}
+    # A puzzle word must also be an answer word in its dialect.
+    nine = {d: nine[d] & answers[d] for d in nine}
+
+    common = answers["uk"] & answers["us"]
+    uk_only = answers["uk"] - common
+    us_only = answers["us"] - common
+    nine_common = nine["uk"] & nine["us"]
+    nine_uk = nine["uk"] - nine_common
+    nine_us = nine["us"] - nine_common
+
+    os.makedirs(args.out, exist_ok=True)
+    for letter in "abcdefghijklmnopqrstuvwxyz":
+        write_list(os.path.join(args.out, f"words_common_{letter}"), {w for w in common if w[0] == letter})
+    write_list(os.path.join(args.out, "words_uk"), uk_only)
+    write_list(os.path.join(args.out, "words_us"), us_only)
+    # Counts for shared nine-letter words are worked out with British spelling;
+    # they only guide difficulty, and the game always computes the real answers.
+    write_nine(os.path.join(args.out, "nineletterwords_common"), nine_common, answers["uk"])
+    write_nine(os.path.join(args.out, "nineletterwords_uk"), nine_uk, answers["uk"])
+    write_nine(os.path.join(args.out, "nineletterwords_us"), nine_us, answers["us"])
+
+    log(f"answers: {len(common)} common, {len(uk_only)} British-only, {len(us_only)} American-only")
+    log(f"nine-letter: {len(nine_common)} common, {len(nine_uk)} British-only, {len(nine_us)} American-only")
+
+
+if __name__ == "__main__":
+    main()

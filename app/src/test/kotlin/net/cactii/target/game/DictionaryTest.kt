@@ -11,15 +11,70 @@ import kotlin.random.Random
 class DictionaryTest {
     private val files = WordFiles { name -> File("src/main/res/raw/$name").inputStream() }
 
+    private fun recordCount(name: String): Int {
+        val bytes = File("src/main/res/raw/$name").length().toInt()
+        assertEquals("$name holds whole 18-byte records", 0, bytes % 18)
+        return bytes / 18
+    }
+
+    /** Every answer word for a spelling, straight from the files. */
+    private fun allAnswers(spelling: Spelling): Set<String> {
+        val regional = if (spelling == Spelling.AMERICAN) "words_us" else "words_uk"
+        val names = ('a'..'z').map { "words_common_$it" } + regional
+        return names.flatMap { files.open(it).bufferedReader().readLines() }.map(String::trim).filter(String::isNotEmpty).toSet()
+    }
+
     @Test fun readsEveryNineLetterWord() {
         val british = Dictionary(files, Spelling.BRITISH).nineLetterWords
         val american = Dictionary(files, Spelling.AMERICAN).nineLetterWords
-        // 160830/18 common + 8280/18 British-only + 1908/18 American-only records.
-        assertEquals(8935 + 460, british.size)
-        assertEquals(8935 + 106, american.size)
+        val common = recordCount("nineletterwords_common")
+        assertEquals(common + recordCount("nineletterwords_uk"), british.size)
+        assertEquals(common + recordCount("nineletterwords_us"), american.size)
+        // Plenty of puzzles to choose from.
+        assertTrue(common > 5_000)
         assertTrue(british.all { r -> r.word.length == 9 && r.word.all { it in 'A'..'Z' } })
         // Counts are unsigned bytes; the old Java code read values over 127 as negative.
         assertTrue(british.any { r -> (0 until 9).any { r.countFor(it) > 127 } })
+    }
+
+    @Test fun storedCountsMatchTheAnswersFound() {
+        // The generator works the counts out from the word lists; check a sample
+        // against what the game itself finds (counts are capped at 255). Shared
+        // records are counted with British spelling, so for American spelling
+        // only its own records are checked.
+        val britishWords = Dictionary(files, Spelling.BRITISH).nineLetterWords.map { it.word }.toSet()
+        for (spelling in Spelling.entries) {
+            val dictionary = Dictionary(files, spelling)
+            val records = dictionary.nineLetterWords.filter { spelling == Spelling.BRITISH || it.word !in britishWords }
+            assertTrue(records.isNotEmpty())
+            val random = Random(spelling.ordinal + 1)
+            repeat(25) {
+                val r = records.random(random)
+                val i = random.nextInt(9)
+                val expected = dictionary.answersFor(r.word, r.word[i]).size.coerceAtMost(255)
+                assertEquals("${r.word} with ${r.word[i]} in the centre", expected, r.countFor(i))
+            }
+        }
+    }
+
+    @Test fun answersFollowTheGameRules() {
+        for (spelling in Spelling.entries) {
+            val words = allAnswers(spelling)
+            assertTrue(words.size > 40_000)
+            assertTrue(words.all { w -> w.length in MIN_WORD_LENGTH..9 && w.all { it in 'A'..'Z' } })
+            // Plurals and other words formed by adding s are left out...
+            for (w in listOf("THORNS", "THROWS", "THRONES", "CATS", "DOGS", "BUSES", "GLASSES", "RUNS", "WALKS")) {
+                assertFalse("$w shouldn't be an answer", w in words)
+            }
+            // ...but words that simply end in s are kept.
+            for (w in listOf("NEWS", "LENS", "GLASS", "SPECIES", "THUS", "BASIS", "MEASLES", "SCISSORS")) {
+                assertTrue("$w should be an answer", w in words)
+            }
+            // No abbreviations, proper nouns or words on the blocklist.
+            for (w in listOf("NASA", "PARIS", "TWAT", "WANKER")) assertFalse(w in words)
+        }
+        assertTrue("COLOUR" in allAnswers(Spelling.BRITISH) && "COLOUR" !in allAnswers(Spelling.AMERICAN))
+        assertTrue("COLOR" in allAnswers(Spelling.AMERICAN) && "COLOR" !in allAnswers(Spelling.BRITISH))
     }
 
     @Test fun findsAnswersForAKnownPuzzle() {

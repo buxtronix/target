@@ -277,7 +277,8 @@ fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit
                     "Your goal" to "How many words of four letters or more can you make from the letters in the grid?\n\n" +
                         "Each letter can only be used once, and each word must contain the centre letter. " +
                         "Every puzzle has at least one nine-letter word.\n\n" +
-                        "No plurals ending in 's', no foreign words, no words with an initial capital, no hyphenated words.",
+                        "No plurals or other words made by adding 's' (like CATS or RUNS), no foreign words, " +
+                        "no words with an initial capital, no hyphenated words.",
                     "Playing" to "Tap letters in the grid to make a word, then Submit. The ⌫ button deletes a letter; " +
                         "hold it to clear the word.\n\n" +
                         "Tap a word in your list to look up its definition.\n\n" +
@@ -291,6 +292,10 @@ fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit
                     "Privacy" to "This app does not collect or transmit any personal data. It downloads newspaper puzzles " +
                         "from smh.com.au and looks up definitions on dict.org.",
                     "Licence" to "GNU General Public License v3\nhttps://www.gnu.org/licenses/gpl-3.0.en.html",
+                    "Word list" to "Built from the English Speller Database (github.com/en-wl/wordlist), " +
+                        "which credits Alan Beale's 12dicts and ENABLE2K lists.\n\n" +
+                        "Copyright 2000-2026 by Kevin Atkinson" + "\n\n" +
+                        "Permission to use, copy, modify, distribute, and sell any part of the English Speller Database (ESDB, previously known as SCOWLv2), or word lists created from it, is hereby granted without fee, provided that the above copyright notice appears in all copies and that both the above copyright notice and this notice appear in supporting documentation. Kevin Atkinson makes no representations about the suitability of this database for any purpose. It is provided \"as is\" without express or implied warranty.",
                     "Project" to "https://github.com/buxtronix/target",
                     "Author" to "Ben Buxton",
                 ),
@@ -303,7 +308,8 @@ fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit
 
 private val CHANGES = listOf(
     "v2.0" to "Rebuilt for modern Android: new look, dark mode, landscape and tablet layouts, and a proper menu bar. " +
-        "The SMH Target Time puzzle is back: play the latest one or any from the past week.",
+        "The SMH Target Time puzzle is back: play the latest one or any from the past week. " +
+        "New, larger word list that leaves out plurals properly.",
     "v1.60" to "Updated for current Android versions. Shuffled grids are saved, definition lookups retry when a dictionary server is down.",
     "v1.59" to "Tablet issues fixed.",
     "v1.58" to "Layout improvements, restored menu access, grid shuffle.",

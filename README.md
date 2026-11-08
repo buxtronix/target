@@ -31,6 +31,11 @@ The game rules, dictionary and save format live in
 `app/src/main/kotlin/net/cactii/target/game/` and have no Android
 dependencies, so the unit tests run on the JVM against the real word lists.
 
+The word lists in `app/src/main/res/raw/` are generated from the English
+Speller Database by `tools/wordlist/build_wordlist.py`; see
+[`tools/wordlist/README.md`](tools/wordlist/README.md) for how they're built
+and the rules they follow.
+
 Licence/Copyright
 -----------------
 

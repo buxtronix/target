@@ -1,0 +1,37 @@
+# Words removed from the answer lists even though the source database
+# doesn't mark them as vulgar or offensive. One lowercase word per line;
+# lines starting with # are ignored.
+#
+# Only slurs and crude slang with no common innocent sense are listed.
+# Words with an ordinary meaning (cock, prick, dyke, chink, bitch, faggot,
+# shag, poof, retard...) are deliberately kept.
+
+# Slurs
+darkie
+gook
+kike
+poofter
+spaz
+spic
+tranny
+
+# Crude sexual or bodily slang
+arse
+arsed
+arsey
+bollocks
+clit
+dickhead
+dildo
+minge
+slut
+spunk
+titty
+tosser
+turd
+twat
+wank
+wanked
+wanker
+wanking
+whore
