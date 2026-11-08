@@ -112,6 +112,7 @@ fun TargetApp(vm: GameViewModel) {
         composable(Routes.OPTIONS) {
             OptionsScreen(
                 settings,
+                onTheme = vm.settings::setTheme,
                 onSpelling = vm.settings::setSpelling,
                 onKeepScreenOn = vm.settings::setKeepScreenOn,
                 onSounds = vm.settings::setSounds,

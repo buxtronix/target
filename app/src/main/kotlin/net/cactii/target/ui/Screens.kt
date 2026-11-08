@@ -75,6 +75,7 @@ import net.cactii.target.data.DefinitionResult
 import net.cactii.target.data.DictClient
 import net.cactii.target.data.SavedSlot
 import net.cactii.target.data.Settings
+import net.cactii.target.data.ThemeMode
 import net.cactii.target.game.Difficulty
 import net.cactii.target.game.Spelling
 
@@ -85,6 +86,7 @@ fun SubScreen(title: String, onBack: () -> Unit, content: @Composable (PaddingVa
     PaperBackground {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             topBar = {
                 TopAppBar(
                     title = { Text(title) },
@@ -277,22 +279,30 @@ private fun SavedSlotCard(slot: SavedSlot, onLoad: () -> Unit, onDelete: () -> U
 @Composable
 fun OptionsScreen(
     settings: Settings,
+    onTheme: (ThemeMode) -> Unit,
     onSpelling: (Spelling) -> Unit,
     onKeepScreenOn: (Boolean) -> Unit,
     onSounds: (Boolean) -> Unit,
     onGridAtBottom: (Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
+    var pickTheme by remember { mutableStateOf(false) }
     var pickSpelling by remember { mutableStateOf(false) }
     val itemColors = ListItemDefaults.colors(containerColor = Color.Transparent)
     SubScreen("Options", onBack) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
                 ListItem(
+                    headlineContent = { Text("Theme") },
+                    supportingContent = { Text(settings.theme.label) },
+                    colors = itemColors,
+                    modifier = Modifier.clickable(onClickLabel = "Choose theme") { pickTheme = true },
+                )
+                ListItem(
                     headlineContent = { Text("Spelling") },
                     supportingContent = { Text(settings.spelling.label) },
                     colors = itemColors,
-                    modifier = Modifier.clickable { pickSpelling = true },
+                    modifier = Modifier.clickable(onClickLabel = "Choose spelling") { pickSpelling = true },
                 )
                 SwitchItem("Keep screen on", "While the game is open", settings.keepScreenOn, onKeepScreenOn)
                 SwitchItem("Sounds", "Click when tapping letters and buttons", settings.sounds, onSounds)
@@ -300,31 +310,46 @@ fun OptionsScreen(
             }
         }
     }
+    if (pickTheme) {
+        ChoiceDialog("Theme", ThemeMode.entries, settings.theme, { it.label }, onTheme) { pickTheme = false }
+    }
     if (pickSpelling) {
-        AlertDialog(
-            onDismissRequest = { pickSpelling = false },
-            title = { Text("Spelling") },
-            text = {
-                Column {
-                    Spelling.entries.forEach { s ->
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .selectable(s == settings.spelling, role = Role.RadioButton) {
-                                    onSpelling(s); pickSpelling = false
-                                }
-                                .padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = s == settings.spelling, onClick = null)
-                            Spacer(Modifier.width(12.dp))
-                            Text(s.label)
-                        }
+        ChoiceDialog("Spelling", Spelling.entries, settings.spelling, { it.label }, onSpelling) { pickSpelling = false }
+    }
+}
+
+@Composable
+private fun <T> ChoiceDialog(
+    title: String,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                options.forEach { option ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .selectable(option == selected, role = Role.RadioButton) {
+                                onSelect(option); onDismiss()
+                            }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = option == selected, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Text(label(option))
                     }
                 }
-            },
-            confirmButton = { TextButton({ pickSpelling = false }) { Text("Cancel") } },
-        )
-    }
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

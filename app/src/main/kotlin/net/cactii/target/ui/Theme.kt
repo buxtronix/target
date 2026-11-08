@@ -6,10 +6,12 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -26,6 +28,7 @@ val Handwriting = FontFamily(Font(R.font.handwriting))
 /** Colours specific to the game, beyond Material's scheme. */
 @Immutable
 data class GameColors(
+    val dark: Boolean,
     val good: Color,
     val bad: Color,
     val gridLine: Color,
@@ -38,6 +41,7 @@ data class GameColors(
 )
 
 private val LightGame = GameColors(
+    dark = false,
     good = Color(0xFF1B7A1B),
     bad = Color(0xFFC62828),
     gridLine = Color(0xFF111111),
@@ -50,6 +54,7 @@ private val LightGame = GameColors(
 )
 
 private val DarkGame = GameColors(
+    dark = true,
     good = Color(0xFF7BD67B),
     bad = Color(0xFFFF8A80),
     gridLine = Color(0xFFD8D4CA),
@@ -88,16 +93,20 @@ private val DarkScheme = darkColorScheme(
 
 @Composable
 fun TargetTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    androidx.compose.runtime.CompositionLocalProvider(LocalGameColors provides if (dark) DarkGame else LightGame) {
+    CompositionLocalProvider(LocalGameColors provides if (dark) DarkGame else LightGame) {
         MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, content = content)
     }
 }
 
-/** The paper background from the original game (a plain dark surface in dark mode). */
+/**
+ * The paper background from the original game (a plain dark surface in dark
+ * mode). Text drawn over it uses the theme's on-background colour; without
+ * this, text outside a Material surface defaults to black.
+ */
 @Composable
 fun PaperBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (!isSystemInDarkTheme()) {
+        if (!LocalGameColors.current.dark) {
             Image(
                 painterResource(R.drawable.background),
                 contentDescription = null,
@@ -105,6 +114,8 @@ fun PaperBackground(modifier: Modifier = Modifier, content: @Composable BoxScope
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        content()
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+            content()
+        }
     }
 }

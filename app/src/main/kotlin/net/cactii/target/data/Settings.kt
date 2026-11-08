@@ -7,7 +7,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import net.cactii.target.game.Spelling
 
+enum class ThemeMode(val prefValue: String, val label: String) {
+    SYSTEM("system", "System default"),
+    LIGHT("light", "Light"),
+    DARK("dark", "Dark");
+
+    companion object {
+        fun fromPref(value: String?) = entries.firstOrNull { it.prefValue == value } ?: SYSTEM
+    }
+}
+
 data class Settings(
+    val theme: ThemeMode = ThemeMode.SYSTEM,
     val spelling: Spelling = Spelling.BRITISH,
     /** False until the player has picked a spelling (the old "2" value). */
     val spellingChosen: Boolean = false,
@@ -31,6 +42,7 @@ class SettingsStore(context: Context) {
     private fun read(): Settings {
         val dict = prefs.getString("dictpref", "2")
         return Settings(
+            theme = ThemeMode.fromPref(prefs.getString("theme", null)),
             spelling = Spelling.fromPref(dict),
             spellingChosen = dict != "2",
             keepScreenOn = prefs.getBoolean("wakelock", true),
@@ -46,6 +58,7 @@ class SettingsStore(context: Context) {
     }
 
     fun setSpelling(spelling: Spelling) = edit { putString("dictpref", spelling.prefValue) }
+    fun setTheme(theme: ThemeMode) = edit { putString("theme", theme.prefValue) }
     fun setKeepScreenOn(on: Boolean) = edit { putBoolean("wakelock", on) }
     fun setSounds(on: Boolean) = edit { putBoolean("sounds", on) }
     fun setGridAtBottom(on: Boolean) = edit { putBoolean("invert", on) }

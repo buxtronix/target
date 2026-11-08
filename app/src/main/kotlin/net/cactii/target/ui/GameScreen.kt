@@ -73,6 +73,7 @@ fun GameScreen(state: GameUiState, settings: Settings, actions: GameActions) {
     PaperBackground {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             topBar = {
                 TopAppBar(
                     title = { Text("Target", fontWeight = FontWeight.Bold) },
