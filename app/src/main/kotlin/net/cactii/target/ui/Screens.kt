@@ -284,6 +284,7 @@ fun OptionsScreen(
     onKeepScreenOn: (Boolean) -> Unit,
     onSounds: (Boolean) -> Unit,
     onGridAtBottom: (Boolean) -> Unit,
+    onGridOnRight: (Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
     var pickTheme by remember { mutableStateOf(false) }
@@ -291,7 +292,8 @@ fun OptionsScreen(
     val itemColors = ListItemDefaults.colors(containerColor = Color.Transparent)
     SubScreen("Options", onBack) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
+            // Scrolls so every option is reachable in landscape.
+            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 ListItem(
                     headlineContent = { Text("Theme") },
                     supportingContent = { Text(settings.theme.label) },
@@ -307,6 +309,7 @@ fun OptionsScreen(
                 SwitchItem("Keep screen on", "While the game is open", settings.keepScreenOn, onKeepScreenOn)
                 SwitchItem("Sounds", "Click when tapping letters and buttons", settings.sounds, onSounds)
                 SwitchItem("Grid at bottom", "In portrait, put the grid below your words", settings.gridAtBottom, onGridAtBottom)
+                SwitchItem("Grid on the right", "In landscape, put the grid to the right of your words", settings.gridOnRight, onGridOnRight)
             }
         }
     }

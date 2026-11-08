@@ -18,6 +18,9 @@ class SaveFormatTest {
         assertEquals("LIREHGSIN", game.puzzle.letters)
         assertEquals('H', game.puzzle.centre)
         assertTrue(game.finished)
+        // A timed game whose time ran out: the total is kept, nothing remains.
+        assertTrue(game.timed)
+        assertEquals(0L, game.remainingMs)
         assertEquals(listOf("HEIR", "HERS", "HINGE"), game.playerWords.take(3))
         assertTrue(game.puzzle.validWords.all { canMake(it, game.puzzle.word, 'H') })
     }
@@ -36,6 +39,8 @@ class SaveFormatTest {
         val puzzle = Puzzle("NORTHWEST", "TSEWHONRT", listOf("NORTH", "THORN"))
         val game = GameState(puzzle, listOf("THORN", "HTRO"), timed = true, totalMs = 30_000, remainingMs = 12_300)
         assertEquals(game, SaveFormat.decode(SaveFormat.encode(game)))
+        val timedOut = game.copy(finished = true, remainingMs = 0)
+        assertEquals(timedOut, SaveFormat.decode(SaveFormat.encode(timedOut)))
         val untimed = GameState(puzzle, listOf("NORTH"))
         assertEquals(untimed, SaveFormat.decode(SaveFormat.encode(untimed)))
     }

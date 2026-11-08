@@ -183,20 +183,32 @@ private fun GameLayout(
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         val wide = maxWidth > maxHeight && maxWidth >= 560.dp
         if (wide) {
-            // Landscape and large screens: grid and controls on the left, words on the right.
+            // Landscape and large screens: grid and controls on one side, words on
+            // the other. The grid goes on the left unless the player chose the right.
             Row(Modifier.fillMaxSize().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                Column(
-                    Modifier.fillMaxHeight().widthIn(max = 520.dp).weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    grid(Modifier.weight(1f, fill = false))
-                    entry(Modifier.fillMaxWidth())
-                    timer()
+                val controls: @Composable () -> Unit = {
+                    Column(
+                        Modifier.fillMaxHeight().widthIn(max = 520.dp).weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        grid(Modifier.weight(1f, fill = false))
+                        entry(Modifier.fillMaxWidth())
+                        timer()
+                    }
                 }
-                Column(Modifier.fillMaxHeight().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TargetsPanel(game, Modifier.fillMaxWidth(), horizontal = true)
-                    WordList(game, onLookUp, Modifier.weight(1f).fillMaxWidth())
+                val words: @Composable () -> Unit = {
+                    Column(Modifier.fillMaxHeight().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TargetsPanel(game, Modifier.fillMaxWidth(), horizontal = true)
+                        WordList(game, onLookUp, Modifier.weight(1f).fillMaxWidth())
+                    }
+                }
+                if (settings.gridOnRight) {
+                    words()
+                    controls()
+                } else {
+                    controls()
+                    words()
                 }
             }
         } else {

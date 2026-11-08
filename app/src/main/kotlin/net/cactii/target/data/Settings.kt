@@ -25,6 +25,8 @@ data class Settings(
     val keepScreenOn: Boolean = true,
     val sounds: Boolean = true,
     val gridAtBottom: Boolean = false,
+    /** In landscape, put the grid on the right instead of the left. */
+    val gridOnRight: Boolean = false,
     val timedGame: Boolean = true,
 )
 
@@ -48,6 +50,7 @@ class SettingsStore(context: Context) {
             keepScreenOn = prefs.getBoolean("wakelock", true),
             sounds = prefs.getBoolean("sounds", true),
             gridAtBottom = prefs.getBoolean("invert", false),
+            gridOnRight = prefs.getBoolean("grid_right", false),
             timedGame = prefs.getBoolean("timed_game", true),
         )
     }
@@ -62,6 +65,7 @@ class SettingsStore(context: Context) {
     fun setKeepScreenOn(on: Boolean) = edit { putBoolean("wakelock", on) }
     fun setSounds(on: Boolean) = edit { putBoolean("sounds", on) }
     fun setGridAtBottom(on: Boolean) = edit { putBoolean("invert", on) }
+    fun setGridOnRight(on: Boolean) = edit { putBoolean("grid_right", on) }
     fun setTimedGame(on: Boolean) = edit { putBoolean("timed_game", on) }
 
     /** Version code last run, used to show the changelog once after an update. */

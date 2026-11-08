@@ -12,7 +12,8 @@ package net.cactii.target.game
  *     @@PLAYERWORDS@@
  *     <player word>...
  *
- * Untimed games store zero for both times.
+ * Untimed games store zero for both times. A timed game keeps its total even
+ * once finished, so it can still say whether time ran out.
  */
 object SaveFormat {
     private const val PLAYER_WORDS_MARKER = "@@PLAYERWORDS@@"
@@ -49,8 +50,8 @@ object SaveFormat {
         val playerWords = if (marker >= 0) rest.drop(marker + 1).filter(String::isNotEmpty) else emptyList()
         if (validWords.isEmpty()) return null
 
-        // A game only counts as timed if it still had time left when saved.
-        val timed = active && remainingTenths > 0
+        // Untimed games store a zero total; a timed game that ran out keeps its total.
+        val timed = totalTenths > 0
         return GameState(
             puzzle = Puzzle(word, letters, validWords),
             playerWords = playerWords.distinct(),

@@ -117,6 +117,7 @@ fun TargetApp(vm: GameViewModel) {
                 onKeepScreenOn = vm.settings::setKeepScreenOn,
                 onSounds = vm.settings::setSounds,
                 onGridAtBottom = vm.settings::setGridAtBottom,
+                onGridOnRight = vm.settings::setGridOnRight,
                 onBack = { nav.back() },
             )
         }
