@@ -1,0 +1,17 @@
+# Words ending in s that are a noun or adjective in their own right, kept
+# even though ESDB's data says they're most often used as a plural. They still
+# have to pass every other filter (length, letters, commonness...).
+# One lowercase word per line; lines starting with # are ignored. See README.md.
+
+# Music genre ("sing the blues"), and "feeling down".
+blues
+# The game ("a set of dominoes").
+dominoes
+# Etiquette ("good manners"), not just several manners.
+manners
+# The border authority ("go through customs").
+customs
+# Adjective meaning "various" ("divers reasons").
+divers
+# Adjective, British informal for naked.
+starkers

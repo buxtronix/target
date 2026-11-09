@@ -1,0 +1,10 @@
+# Words kept even though ESDB tags them vulgar or offensive. They skip only
+# that check; every other filter, including the plural rule, still applies.
+# One lowercase word per line; lines starting with # are ignored.
+
+# Everyday British/Australian informal words (the noun ARSE itself isn't tagged).
+arse
+arsed
+arsehole
+arses
+arsing

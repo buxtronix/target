@@ -277,8 +277,7 @@ fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit
                     "Your goal" to "How many words of four letters or more can you make from the letters in the grid?\n\n" +
                         "Each letter can only be used once, and each word must contain the centre letter. " +
                         "Every puzzle has at least one nine-letter word.\n\n" +
-                        "No plurals or other words made by adding 's' (like CATS or RUNS), no foreign words, " +
-                        "no words with an initial capital, no hyphenated words.",
+                        "No plurals ending in 's', no foreign words, no words with an initial capital, no hyphenated words.",
                     "Playing" to "Tap letters in the grid to make a word, then Submit. The ⌫ button deletes a letter; " +
                         "hold it to clear the word.\n\n" +
                         "Tap a word in your list to look up its definition.\n\n" +

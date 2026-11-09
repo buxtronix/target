@@ -41,18 +41,25 @@ ANSWER_MAX_VARIANT = 4
 NINE_MAX_SIZE = 60
 NINE_MAX_VARIANT = 1
 
-# Spelling codes and region tags for each dialect. Canadian ("C"/"CA") and
-# Australian ("D"/"AU") data aren't used: British covers Australian spelling
-# for the game, and the AU data carries an extra copyright notice.
+# Spelling codes and region tags for each dialect. British is ESDB's "B"
+# (-ise) spelling; Oxford "Z" (-ize) rows are only used for words that aren't
+# -ize/-yze spellings (in practice just ONWARD, which ESDB lists for "Z" but
+# not "B"). Words like SIZE and PRIZE have no -ise alternative, so they're
+# spelling "_" and valid everywhere. Canadian ("C"/"CA") and Australian
+# ("D"/"AU") data aren't used: British covers Australian spelling for the
+# game, and the AU data carries an extra copyright notice.
 DIALECTS = {
-    "uk": {"spellings": {"_", "B", "Z"}, "regions": {"", "GB"}},
-    "us": {"spellings": {"_", "A"}, "regions": {"", "US"}},
+    "uk": {"spellings": {"_", "B"}, "oxford_non_ize": True, "regions": {"", "GB"}},
+    "us": {"spellings": {"_", "A"}, "oxford_non_ize": False, "regions": {"", "US"}},
 }
+IZE_RE = re.compile(r"[iy]z")
 
 # Parts of speech that aren't standalone words.
 NON_WORD_POS = {"abbr", "x", "pre", "suf", "wp", "we", "s"}
-# Forms made by adding -s/-es: noun plurals and third-person verbs.
-S_INFLECTIONS = {"ns", "nss", "ms", "vs", "vs2", "vs3", "vss", "ds", "pns", "wes"}
+# Noun plural forms. "ms" (the -s form of a combined noun/verb entry, e.g.
+# RUNS) is deliberately not here: ESDB only combines a noun and verb when the
+# verb is genuine, so those words count as verb forms and are kept.
+NOUN_PLURALS = {"ns", "nss"}
 EXCLUDED_POS_CLASSES = {"abbr", "abbr?"}
 EXCLUDED_USAGE = {"offensive-1", "offensive-2", "vulgar-1", "vulgar-3", "nonstandard"}
 # Only uncategorised words: no "hacker" slang, roman numerals and so on.
@@ -93,47 +100,64 @@ def prepare_source(args):
     return db, head
 
 
-def load_rows(db):
+def load_rows(db, usage_allowed):
     con = sqlite3.connect(db)
     query = """select word, size, spelling, variant_level, pos, coalesce(pos_class, ''),
-                      coalesce(category, ''), coalesce(region, ''), coalesce(usage_note, '')
-               from scowl_v0"""
+                      coalesce(category, ''), coalesce(region, ''), coalesce(usage_note, ''),
+                      coalesce(entry_rank, '')
+               from scowl_"""
     rows = []
-    for word, size, spelling, level, pos, pos_class, category, region, usage in con.execute(query):
+    for word, size, spelling, level, pos, pos_class, category, region, usage, rank in con.execute(query):
         word = deaccent(word)
         if not (MIN_LENGTH <= len(word) <= MAX_LENGTH and WORD_RE.match(word)):
             continue  # capitalised, hyphenated, apostrophes, spaces, digits, wrong length
         if pos in NON_WORD_POS or pos_class in EXCLUDED_POS_CLASSES:
             continue
-        if category not in ALLOWED_CATEGORIES or usage in EXCLUDED_USAGE:
+        if category not in ALLOWED_CATEGORIES:
             continue
-        rows.append((word, size, spelling, level, pos, region))
+        if usage in EXCLUDED_USAGE and word not in usage_allowed:
+            continue
+        rows.append((word, size, spelling, level, pos, region, rank))
     con.close()
     return rows
 
 
-def read_excluded():
-    with open(os.path.join(HERE, "exclude.txt"), encoding="utf-8") as f:
+def read_word_file(name):
+    with open(os.path.join(HERE, name), encoding="utf-8") as f:
         return {line.strip() for line in f if line.strip() and not line.startswith("#")}
 
 
-def select(rows, dialect, max_size, max_variant, excluded):
-    """Words for one dialect. A word ending in s is left out when it is most
-    commonly an -s inflection (a plural or "he runs"): its smallest size as
-    one of those forms is below its smallest size as anything else."""
+def select(rows, dialect, max_size, max_variant, excluded, included):
+    """Words for one dialect.
+
+    A word ending in s is left out when it is most commonly a noun plural: its
+    smallest size as a plural is below its smallest size as any other reading
+    (base form, verb form, adjective...). Other readings only count when they
+    are the main spelling (variant level 0-1) and not marked uncommon,
+    infrequent or archaic. Ties keep the word. Words in include.txt skip this
+    rule, but still have to pass every other filter.
+    """
     spellings, regions = dialect["spellings"], dialect["regions"]
-    inflected = collections.defaultdict(lambda: 999)
-    base = collections.defaultdict(lambda: 999)
-    for word, size, spelling, level, pos, region in rows:
-        if size > max_size or level > max_variant or spelling not in spellings or region not in regions:
+    plural = collections.defaultdict(lambda: 999)
+    other = collections.defaultdict(lambda: 999)
+    seen = set()
+    for word, size, spelling, level, pos, region, rank in rows:
+        if size > max_size or level > max_variant or region not in regions:
             continue
-        table = inflected if pos in S_INFLECTIONS else base
-        table[word] = min(table[word], size)
+        if spelling not in spellings and not (
+            dialect["oxford_non_ize"] and spelling == "Z" and not IZE_RE.search(word)
+        ):
+            continue
+        seen.add(word)
+        if pos in NOUN_PLURALS:
+            plural[word] = min(plural[word], size)
+        elif level <= 1 and rank == "":
+            other[word] = min(other[word], size)
     words = set()
-    for word in set(inflected) | set(base):
+    for word in seen:
         if word in excluded:
             continue
-        if word.endswith("s") and inflected[word] < base[word]:
+        if word.endswith("s") and word not in included and plural[word] < other[word]:
             continue
         words.add(word)
     return words
@@ -189,12 +213,14 @@ def main():
     args = parser.parse_args()
 
     db, head = prepare_source(args)
-    rows = load_rows(db)
-    excluded = read_excluded()
+    excluded = read_word_file("exclude.txt")
+    included = read_word_file("include.txt")
+    rows = load_rows(db, read_word_file("allow-usage.txt"))
     log(f"Source {head}: {len(rows)} candidate rows")
 
-    answers = {d: select(rows, cfg, ANSWER_MAX_SIZE, ANSWER_MAX_VARIANT, excluded) for d, cfg in DIALECTS.items()}
-    nine = {d: {w for w in select(rows, cfg, NINE_MAX_SIZE, NINE_MAX_VARIANT, excluded) if len(w) == 9}
+    answers = {d: select(rows, cfg, ANSWER_MAX_SIZE, ANSWER_MAX_VARIANT, excluded, included)
+               for d, cfg in DIALECTS.items()}
+    nine = {d: {w for w in select(rows, cfg, NINE_MAX_SIZE, NINE_MAX_VARIANT, excluded, included) if len(w) == 9}
             for d, cfg in DIALECTS.items()}
     # A puzzle word must also be an answer word in its dialect.
     nine = {d: nine[d] & answers[d] for d in nine}

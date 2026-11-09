@@ -55,11 +55,16 @@ least one row passing all of these:
   word games"; measured against SMH (below) it doubles the number of obscure
   extra words for little gain. Sizes above 80 would also bring in the UKACD
   data, which has its own copyright terms.
-- **Spelling:** British is ESDB spellings `B` (-ise) and `Z` (-ize, Oxford)
-  plus words with no spelling difference, so both *realise* and *realize* are
-  accepted, as in most British dictionaries. American is spelling `A`.
-  Variants up to level 4 ("common variant") are accepted; rarer variants,
-  archaic and wrong spellings aren't.
+- **Spelling:** American is ESDB spelling `A`. British is spelling `B`, the
+  -ise spelling (REALISE, ORGANISE, COLOUR), not `Z`, the Oxford -ize
+  spelling (REALIZE, ORGANIZE). Both use rows with no spelling difference
+  (`_`). Words that are always spelt with z (SIZE, PRIZE, SEIZE, CAPSIZE,
+  MAIZE) have no -ise alternative in the data, so they're `_` and valid
+  everywhere. The one non -ize word ESDB lists for `Z` but not `B` is ONWARD
+  (British prefers ONWARDS for the adverb), so `Z` rows are also allowed when
+  the word has no "iz"/"yz" in it. Dropping `Z` removed 535 -ize words from
+  British. Variants up to level 4 ("common variant") are accepted; rarer
+  variants, archaic and wrong spellings aren't.
 - **Region:** British accepts untagged and `GB`-tagged words; American
   accepts untagged and `US`-tagged. Canadian (`C`/`CA`) and Australian
   (`D`/`AU`) data aren't used. Australian spelling matches British for this
@@ -70,26 +75,50 @@ least one row passing all of these:
   as are rows classed as abbreviations.
 - **Categories and usage:** only uncategorised words (no programmer slang or
   roman numerals). Words tagged offensive, vulgar or nonstandard are left
-  out, and so are the words in `exclude.txt`: slurs and crude slang that ESDB
-  doesn't tag. Words with an ordinary meaning (cock, prick, dyke, bitch) stay.
+  out, apart from those in `allow-usage.txt` (the ARSE family: ARSED,
+  ARSING, ARSEHOLE). Words in `exclude.txt` are also left out: slurs and
+  crude slang that ESDB doesn't tag. Words with an ordinary meaning (cock,
+  prick, dyke, bitch) stay.
 
-### Plurals and other -s words
+### Plurals
 
 The game's rule is no plurals ending in s. ESDB marks every form, so the rule
-can be applied properly instead of by spelling. A word ending in s is left out
-when it is **most commonly** an -s inflection: a noun plural (`ns`), a
-noun/verb -s form (`ms`) or a third-person verb (`vs`). In practice its
-smallest size as one of those forms is smaller than its smallest size as
-anything else (a base noun, verb, adjective, adverb and so on).
+can follow the part of speech instead of the spelling. A word ending in s is
+left out when it is **most commonly a noun plural** (ESDB forms `ns`/`nss`):
+its smallest size as a plural is smaller than its smallest size as any other
+reading (base noun, verb form, adjective and so on). Only main-spelling
+readings (variant level 0–1) that aren't marked uncommon, infrequent or
+archaic count. A tie keeps the word.
 
-- Left out: THORNS, CATS, BUSES, GLASSES, and also RUNS, THROWS and GOES.
-  They're plurals as well as verb forms, and SMH's Target Time never accepts
-  -s verb forms either.
-- Left out because the plural is the common sense: BATS (plural, size 35;
-  "bats" meaning crazy, size 70), AIRS, BEADS, BLUES (SMH does accept BLUES),
-  MEANS.
-- Kept, because the base form is at least as common: NEWS, LENS, GLASS, BUS,
+- **Left out:** THORNS, THRONES, CATS (the verb "cats" is marked uncommon),
+  TOWNS. BUSES is left out in British, where the verb form is a spelling
+  variant (BUSSES), but kept in American, where "buses" is the normal verb
+  form.
+- **-s verb forms are kept:** RUNS, THROWS, GOES, WALKS. Most of these are
+  combined noun/verb entries in ESDB (form `ms`), which it only creates when
+  the verb has a full set of forms. The data can't say whether the noun or
+  the verb is more common, so these count as genuine verb forms and are
+  kept. The same applies to MEANS, GLASSES, BATS and BOOKS.
+- **Kept, because the base form is at least as common:** NEWS, LENS, GLASS,
   THUS, BASIS, SPECIES, SERIES, PANTS, SCISSORS, MEASLES, ALMS, OATS.
+
+`include.txt` lists words that are a noun or adjective in their own right
+but which the data says are mostly used as plurals. They skip the plural
+rule but still pass every other filter:
+
+| Word | Why |
+|---|---|
+| BLUES | Music genre, and feeling down |
+| DOMINOES | The game |
+| MANNERS | Etiquette ("good manners") |
+| CUSTOMS | The border authority |
+| DIVERS | Adjective, "various" ("divers reasons") |
+| STARKERS | Adjective, informal "naked" |
+
+These came from reviewing the 56 -s words the rule drops despite having a
+base reading of their own, and the SMH misses. Fields of study such as
+FORENSICS and GRAPHICS were left out, as were mainly plural uses (HOURS,
+LYRICS).
 
 Plurals that don't end in s (GEESE, CHILDREN, DATA) are allowed, as before.
 
@@ -110,19 +139,19 @@ British spelling:
 | | Words | SMH answers accepted | Extra words per puzzle | Puzzles with every SMH answer |
 |---|---|---|---|---|
 | Old 12dicts lists | 25,174 | 81.2% | 10.3 | 0 / 45 |
-| ESDB, size ≤ 60 | 38,577 | 81.2% | 2.9 | |
-| **ESDB, size ≤ 70 (chosen)** | 55,788 | **95.6%** | **6.7** | 8 / 45 |
-| ESDB, size ≤ 80 | 74,307 | 97.3% | 13.1 | |
-| ESDB, size ≤ 70, no plural filter¹ | 77,659 | 94.4% | 24.0 | |
+| ESDB size ≤ 60, all -s forms dropped¹ | 38,577 | 81.2% | 2.9 | |
+| ESDB size ≤ 70, all -s forms dropped | 55,788 | 95.6% | 6.7 | 8 / 45 |
+| ESDB size ≤ 80, all -s forms dropped | 74,307 | 97.3% | 13.1 | |
+| **ESDB size ≤ 70, current rules** | 61,792 | **95.7%** | **13.4** | 9 / 45 |
 
-¹ Measured with variants limited to level 1 and an earlier version of the
-other filters.
+¹ Measured with an earlier version of the other filters.
 
-Most of the old list's "extra" words were plurals and -s verbs (ABATES,
-ARROWS, CHEFS), which the old game accepted despite its own rules. Most of
-the remaining misses are rare words SMH takes from a larger dictionary (CERE,
-DHOL, FETOR, PATU, WETA). Most remaining extras are less common words SMH
-leaves out (ABRI, BELTER, DEFTER, SWOT, TWEE).
+SMH never accepts -s verb forms, so most extras under the current rules are
+words like ABATES, AIMS and BEGS. The rest are less common words SMH leaves
+out (ABRI, BOING, FOETID, SCARILY). Most remaining misses are rare words SMH
+takes from a larger dictionary (CERE, DHOL, FETOR, PATU, WETA). The old
+lists' extras were mostly plurals (ARROWS, CHEFS), which the old game
+accepted despite its own rules.
 
 ## Licence
 

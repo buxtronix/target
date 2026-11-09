@@ -62,19 +62,37 @@ class DictionaryTest {
             val words = allAnswers(spelling)
             assertTrue(words.size > 40_000)
             assertTrue(words.all { w -> w.length in MIN_WORD_LENGTH..9 && w.all { it in 'A'..'Z' } })
-            // Plurals and other words formed by adding s are left out...
-            for (w in listOf("THORNS", "THROWS", "THRONES", "CATS", "DOGS", "BUSES", "GLASSES", "RUNS", "WALKS")) {
+            // Noun plurals are left out...
+            for (w in listOf("THORNS", "THRONES", "CATS", "TOWNS")) {
                 assertFalse("$w shouldn't be an answer", w in words)
             }
-            // ...but words that simply end in s are kept.
-            for (w in listOf("NEWS", "LENS", "GLASS", "SPECIES", "THUS", "BASIS", "MEASLES", "SCISSORS")) {
+            // ...but -s verb forms, words that simply end in s, and words on
+            // the include list are kept.
+            for (w in listOf(
+                "RUNS", "THROWS", "GOES", "WALKS",
+                "NEWS", "LENS", "GLASS", "SPECIES", "THUS", "BASIS", "MEASLES", "SCISSORS",
+                "BLUES", "MANNERS", "CUSTOMS",
+            )) {
                 assertTrue("$w should be an answer", w in words)
             }
             // No abbreviations, proper nouns or words on the blocklist.
             for (w in listOf("NASA", "PARIS", "TWAT", "WANKER")) assertFalse(w in words)
         }
-        assertTrue("COLOUR" in allAnswers(Spelling.BRITISH) && "COLOUR" !in allAnswers(Spelling.AMERICAN))
-        assertTrue("COLOR" in allAnswers(Spelling.AMERICAN) && "COLOR" !in allAnswers(Spelling.BRITISH))
+    }
+
+    @Test fun britishAndAmericanSpellings() {
+        val uk = allAnswers(Spelling.BRITISH)
+        val us = allAnswers(Spelling.AMERICAN)
+        assertTrue("COLOUR" in uk && "COLOUR" !in us)
+        assertTrue("COLOR" in us && "COLOR" !in uk)
+        // British uses -ise spellings, not the Oxford -ize ones...
+        for (w in listOf("REALISE", "ORGANISE", "REALISED")) assertTrue(w in uk && w !in us)
+        for (w in listOf("REALIZE", "ORGANIZE", "REALIZED")) assertTrue(w in us && w !in uk)
+        // ...but words that are always spelt with z stay.
+        for (w in listOf("SIZE", "PRIZE", "SEIZE", "CAPSIZE", "MAIZE")) assertTrue(w in uk && w in us)
+        // British BUSES is only a plural; in American spelling it's also a verb.
+        assertTrue("BUSES" !in uk && "BUSES" in us)
+        assertTrue("ARSE" in uk)
     }
 
     @Test fun findsAnswersForAKnownPuzzle() {
