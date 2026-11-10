@@ -68,7 +68,10 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -90,8 +93,23 @@ import net.cactii.target.data.Settings
 import net.cactii.target.game.GameState
 import net.cactii.target.game.Target
 
-/** How long a correct word takes to fly into its goal. */
-private const val FLIGHT_MS = 450
+// A correct word pops up at the word line, holds, then flies into its goal.
+private const val POP_MS = 220
+private const val HOLD_MS = 500
+private const val FLY_MS = 600
+/** From submitting a correct word to it landing in its goal. */
+private const val LAND_MS = POP_MS + HOLD_MS + FLY_MS
+
+/** Vibration feedback, if turned on. */
+private class Haptics(private val feedback: HapticFeedback, private val enabled: Boolean) {
+    fun tap() = perform(HapticFeedbackType.KeyboardTap)
+    fun confirm() = perform(HapticFeedbackType.Confirm)
+    fun reject() = perform(HapticFeedbackType.Reject)
+    fun big() = perform(HapticFeedbackType.LongPress)
+    private fun perform(type: HapticFeedbackType) {
+        if (enabled) feedback.performHapticFeedback(type)
+    }
+}
 
 /** Screen positions of things the overlay animates between, relative to the play area. */
 private class Anchors {
@@ -120,17 +138,38 @@ fun PlayLayout(
 ) {
     val anchors = remember { Anchors() }
     val targets = game.puzzle.targets
-    val click = rememberClick(settings.sounds)
+    val sound = rememberClick(settings.sounds)
+    val hapticFeedback = LocalHapticFeedback.current
+    val haptics = remember(hapticFeedback, settings.haptics) { Haptics(hapticFeedback, settings.haptics) }
+    val click = { sound(); haptics.tap() }
     var showWords by remember { mutableStateOf(false) }
 
     // The gauges lag behind the real count while a word is flying into them.
     var shownCount by remember(game.puzzle) { mutableIntStateOf(game.correctCount) }
     LaunchedEffect(game.correctCount) {
-        if (game.correctCount > shownCount) delay(FLIGHT_MS.toLong())
+        if (game.correctCount > shownCount) delay(LAND_MS.toLong())
         shownCount = game.correctCount
     }
-    // Show every word, found and missed, once the game ends.
-    LaunchedEffect(game.finished) { if (game.finished && state.flash?.complete != true) showWords = true }
+    // Buzz for each submission; a bigger one when a goal is reached, as the word lands.
+    LaunchedEffect(state.flash?.id) {
+        val f = state.flash ?: return@LaunchedEffect
+        if (f.kind == Flash.Kind.GOOD) haptics.confirm() else haptics.reject()
+        if (f.reachedGoal != null || f.nineLetter) {
+            delay(LAND_MS.toLong())
+            haptics.big()
+        }
+        if (f.timeUp) haptics.big()
+    }
+    // When the game ends, show every word, found and missed (not after finding them all).
+    // After a time-out, let the "Time's up!" banner show first.
+    var wasFinished by remember(game.puzzle) { mutableStateOf(game.finished) }
+    LaunchedEffect(game.finished) {
+        if (game.finished && !wasFinished && !game.complete) {
+            if (state.flash?.timeUp == true) delay(2_200)
+            showWords = true
+        }
+        wasFinished = game.finished
+    }
 
     val goals: @Composable (Modifier) -> Unit = { m -> GoalGauges(targets, shownCount, anchors, m) }
     val strip: @Composable (Modifier) -> Unit = { m ->
@@ -244,7 +283,7 @@ private fun GoalGauges(targets: List<Target>, count: Int, anchors: Anchors, modi
                 else -> 0f
             }
             Gauge(
-                target, fraction, reached, active = i == active && !reached,
+                target, count, fraction, reached, active = i == active && !reached,
                 modifier = Modifier.weight(1f),
                 onCentre = { anchors.gauges[i] = it },
             )
@@ -255,6 +294,7 @@ private fun GoalGauges(targets: List<Target>, count: Int, anchors: Anchors, modi
 @Composable
 private fun Gauge(
     target: Target,
+    count: Int,
     fraction: Float,
     reached: Boolean,
     active: Boolean,
@@ -307,8 +347,9 @@ private fun Gauge(
                 Icon(Icons.Default.Check, contentDescription = null, tint = colors.good, modifier = Modifier.size(32.dp))
             } else {
                 Text(
-                    "${target.words}",
-                    style = MaterialTheme.typography.titleLarge,
+                    // The active goal shows progress, e.g. "12/32".
+                    if (active) "$count/${target.words}" else "${target.words}",
+                    style = if (active && count >= 10) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleLarge,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                     color = if (active) MaterialTheme.colorScheme.onBackground
                     else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
@@ -363,10 +404,16 @@ private fun WordStrip(game: GameState, showIncorrect: Boolean, onClick: () -> Un
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                recent.take(5).forEach { w ->
+                recent.take(5).forEachIndexed { i, w ->
                     val ok = game.isCorrect(w)
+                    val newest = i == 0
                     Text(
                         w,
+                        fontWeight = if (newest) FontWeight.Bold else null,
+                        modifier = if (newest) Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background((if (ok) colors.good else colors.bad).copy(alpha = 0.18f))
+                            .padding(horizontal = 6.dp) else Modifier,
                         fontFamily = Handwriting,
                         fontSize = 20.sp,
                         maxLines = 1,
@@ -522,20 +569,29 @@ private fun RoundButton(
 private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: Anchors) {
     val density = LocalDensity.current
     Box(Modifier.fillMaxSize()) {
-        // A correct word flies from the word line into the goal it counts towards.
-        val flight = remember { Animatable(1f) }
+        // A correct word pops up from the word line, holds a moment, then
+        // flies into the goal it counts towards.
+        val pop = remember { Animatable(1f) }
+        val flight = remember { Animatable(0f) }
         var flying by remember { mutableStateOf<Pair<String, Int>?>(null) }
         LaunchedEffect(flash?.id) {
             val f = flash ?: return@LaunchedEffect
             if (f.kind == Flash.Kind.GOOD && f.word.isNotEmpty()) {
                 flying = f.word to activeGoal(targets, count - 1)
                 flight.snapTo(0f)
-                flight.animateTo(1f, tween(FLIGHT_MS, easing = FastOutSlowInEasing))
+                pop.snapTo(1f)
+                pop.animateTo(1.3f, keyframes {
+                    durationMillis = POP_MS
+                    1.5f at (POP_MS * 0.6f).toInt()
+                })
+                delay(HOLD_MS.toLong())
+                flight.animateTo(1f, tween(FLY_MS, easing = FastOutSlowInEasing))
                 flying = null
             }
         }
         flying?.let { (word, goal) ->
-            val start = anchors.word - anchors.origin
+            val lift = with(density) { 6.dp.toPx() } * ((pop.value - 1f) / 0.3f).coerceIn(0f, 1.5f)
+            val start = anchors.word - anchors.origin - Offset(0f, lift)
             val end = (anchors.gauges[goal] ?: anchors.word) - anchors.origin
             val p = flight.value
             // Arc upwards slightly as it travels.
@@ -552,7 +608,7 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                 softWrap = false,
                 modifier = Modifier
                     .graphicsLayer {
-                        val s = 1f - 0.85f * p
+                        val s = pop.value * (1f - 0.88f * p)
                         scaleX = s; scaleY = s
                         alpha = if (p < 0.7f) 1f else (1f - (p - 0.7f) / 0.3f)
                         translationX = pos.x - size.width / 2
@@ -563,11 +619,20 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
 
         // Celebrations: reaching a goal, the nine-letter word, or completing the puzzle.
         var banner by remember { mutableStateOf<Pair<String, Long>?>(null) }
+        var bannerBad by remember { mutableStateOf(false) }
         // Keeps the text while the banner fades out.
         var bannerText by remember { mutableStateOf("") }
         var burst by remember { mutableStateOf<Burst?>(null) }
         LaunchedEffect(flash?.id) {
             val f = flash ?: return@LaunchedEffect
+            if (f.timeUp) {
+                bannerBad = true
+                bannerText = "Time's up!"
+                banner = bannerText to f.id
+                delay(2_000)
+                if (banner?.second == f.id) banner = null
+                return@LaunchedEffect
+            }
             if (f.kind != Flash.Kind.GOOD) return@LaunchedEffect
             val text = when {
                 f.complete -> "Every word found!"
@@ -575,7 +640,8 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                 f.reachedGoal != null -> "${f.reachedGoal.label}!"
                 else -> null
             } ?: return@LaunchedEffect
-            delay(FLIGHT_MS.toLong())
+            delay(LAND_MS.toLong())
+            bannerBad = false
             val goal = targets.indexOf(f.reachedGoal).takeIf { it >= 0 }
             val from = goal?.let { anchors.gauges[it] } ?: anchors.word
             burst = Burst(from - anchors.origin, big = f.complete || f.nineLetter, id = f.id)
@@ -604,7 +670,7 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
             ) {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = LocalGameColors.current.good,
+                    color = if (bannerBad) LocalGameColors.current.bad else LocalGameColors.current.good,
                     contentColor = if (LocalGameColors.current.dark) Color(0xFF10210F) else Color.White,
                     shadowElevation = 8.dp,
                 ) {

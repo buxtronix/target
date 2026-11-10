@@ -88,6 +88,7 @@ fun TargetApp(vm: GameViewModel) {
                     options = { nav.navigate(Routes.OPTIONS) },
                     help = { showHelp = true },
                     define = { nav.navigate(Routes.define(it)) },
+                    restart = { state.game?.puzzle?.date?.let { vm.restartDaily(it, settings.timedGame) } },
                 ),
             )
         }
@@ -115,6 +116,7 @@ fun TargetApp(vm: GameViewModel) {
                 onRefreshDaily = vm::refreshDaily,
                 onTimed = vm.settings::setTimedGame,
                 onPlay = { date, timed -> vm.playDaily(date, timed); nav.popBackStack(Routes.GAME, inclusive = false) },
+                onRestart = { date, timed -> vm.restartDaily(date, timed); nav.popBackStack(Routes.GAME, inclusive = false) },
                 onBack = { nav.back() },
             )
         }
@@ -135,7 +137,7 @@ fun TargetApp(vm: GameViewModel) {
                 onSpelling = vm.settings::setSpelling,
                 onKeepScreenOn = vm.settings::setKeepScreenOn,
                 onSounds = vm.settings::setSounds,
-                onGridAtBottom = vm.settings::setGridAtBottom,
+                onHaptics = vm.settings::setHaptics,
                 onGridOnRight = vm.settings::setGridOnRight,
                 onShowIncorrect = vm.settings::setShowIncorrectWords,
                 onBack = { nav.back() },

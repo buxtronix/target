@@ -43,6 +43,8 @@ data class Flash(
     val reachedGoal: Target? = null,
     val nineLetter: Boolean = false,
     val complete: Boolean = false,
+    /** The timer ran out. */
+    val timeUp: Boolean = false,
     val id: Long = SystemClock.uptimeMillis(),
 ) {
     enum class Kind { GOOD, BAD, INFO }
@@ -201,6 +203,22 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Starts the newspaper puzzle for [date] again from scratch, e.g. to hand
+     * it to someone else. Uses the current timed-game choice.
+     */
+    fun restartDaily(date: String, timed: Boolean) {
+        settings.setTimedGame(timed)
+        viewModelScope.launch {
+            val current = _state.value.game?.takeIf { it.puzzle.date == date }
+            val puzzle = (current ?: withContext(saveDispatcher) { dailyStore.load(date) })?.puzzle ?: return@launch
+            _state.update { it.copy(game = GameState.start(puzzle, timed), selection = emptyList(), flash = null) }
+            save()
+            updateTimer()
+            refreshDaily()
+        }
+    }
+
     private fun fail(message: String) = _state.update { it.copy(loading = false, message = message) }
 
     fun messageShown() = _state.update { it.copy(message = null) }
@@ -240,7 +258,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 val game = _state.value.game ?: break
                 val next = game.tick(elapsed)
                 if (next.finished) {
-                    _state.update { it.copy(game = next, selection = emptyList(), flash = Flash("TIME'S UP!", Flash.Kind.BAD)) }
+                    _state.update { it.copy(game = next, selection = emptyList(), flash = Flash("Time's up!", Flash.Kind.BAD, timeUp = true)) }
                     save()
                     break
                 }

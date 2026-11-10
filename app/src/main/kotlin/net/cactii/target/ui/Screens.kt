@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -233,9 +234,11 @@ fun SmhScreen(
     onRefreshDaily: () -> Unit,
     onTimed: (Boolean) -> Unit,
     onPlay: (String, Boolean) -> Unit,
+    onRestart: (String, Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
     LaunchedEffect(Unit) { onRefreshDaily() }
+    var restartDay by remember { mutableStateOf<DailyDay?>(null) }
     SubScreen(SmhPuzzle.SOURCE_NAME, onBack) { padding ->
         CenteredColumn(padding) {
             Text(
@@ -257,16 +260,28 @@ fun SmhScreen(
                                 modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
                             )
                         }
-                        DailyRow(day, latest = i == 0, current = day.date == currentDate) { onPlay(day.date, timed) }
+                        DailyRow(
+                            day, latest = i == 0, current = day.date == currentDate,
+                            onRestart = { restartDay = day },
+                        ) { onPlay(day.date, timed) }
                     }
                 }
             }
         }
     }
+    restartDay?.let { day ->
+        day.game?.let { game ->
+            RestartDialog(
+                game,
+                onConfirm = { restartDay = null; onRestart(day.date, timed) },
+                onDismiss = { restartDay = null },
+            )
+        }
+    }
 }
 
 @Composable
-private fun DailyRow(day: DailyDay, latest: Boolean, current: Boolean, onPlay: () -> Unit) {
+private fun DailyRow(day: DailyDay, latest: Boolean, current: Boolean, onRestart: () -> Unit, onPlay: () -> Unit) {
     val action = when {
         current -> "Playing"
         day.game == null -> "Play"
@@ -277,10 +292,18 @@ private fun DailyRow(day: DailyDay, latest: Boolean, current: Boolean, onPlay: (
         headlineContent = { Text(if (latest) "Latest · ${day.label}" else day.label) },
         supportingContent = { Text(progressText(day.game)) },
         trailingContent = {
-            if (latest) {
-                Button(onClick = onPlay) { Text(action) }
-            } else {
-                Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Started puzzles can be played again from scratch, e.g. by someone else.
+                if (day.game != null) {
+                    IconButton(onClick = onRestart) {
+                        Icon(Icons.Default.Replay, contentDescription = "Restart ${day.label}")
+                    }
+                }
+                if (latest) {
+                    Button(onClick = onPlay) { Text(action) }
+                } else {
+                    Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -399,7 +422,7 @@ fun OptionsScreen(
     onSpelling: (Spelling) -> Unit,
     onKeepScreenOn: (Boolean) -> Unit,
     onSounds: (Boolean) -> Unit,
-    onGridAtBottom: (Boolean) -> Unit,
+    onHaptics: (Boolean) -> Unit,
     onGridOnRight: (Boolean) -> Unit,
     onShowIncorrect: (Boolean) -> Unit,
     onBack: () -> Unit,
@@ -425,6 +448,7 @@ fun OptionsScreen(
                 )
                 SwitchItem("Keep screen on", "While the game is open", settings.keepScreenOn, onKeepScreenOn)
                 SwitchItem("Sounds", "Click when tapping letters and buttons", settings.sounds, onSounds)
+                SwitchItem("Vibration", "Buzz for letters, words and goals", settings.haptics, onHaptics)
                 SwitchItem("Show incorrect words", "Keep words that aren't in the list, crossed out", settings.showIncorrectWords, onShowIncorrect)
                 SwitchItem("Grid on the right", "In landscape, put the grid to the right of your words", settings.gridOnRight, onGridOnRight)
             }

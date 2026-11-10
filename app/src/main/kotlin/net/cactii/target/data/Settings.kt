@@ -24,7 +24,8 @@ data class Settings(
     val spellingChosen: Boolean = false,
     val keepScreenOn: Boolean = true,
     val sounds: Boolean = true,
-    val gridAtBottom: Boolean = false,
+    /** Vibrate on taps, submissions and goals. */
+    val haptics: Boolean = true,
     /** In landscape, put the grid on the right instead of the left. */
     val gridOnRight: Boolean = false,
     /** Whether words not in the word list stay in the player's list (struck through). */
@@ -51,7 +52,7 @@ class SettingsStore(context: Context) {
             spellingChosen = dict != "2",
             keepScreenOn = prefs.getBoolean("wakelock", true),
             sounds = prefs.getBoolean("sounds", true),
-            gridAtBottom = prefs.getBoolean("invert", false),
+            haptics = prefs.getBoolean("haptics", true),
             gridOnRight = prefs.getBoolean("grid_right", false),
             showIncorrectWords = prefs.getBoolean("show_incorrect", true),
             timedGame = prefs.getBoolean("timed_game", true),
@@ -67,7 +68,7 @@ class SettingsStore(context: Context) {
     fun setTheme(theme: ThemeMode) = edit { putString("theme", theme.prefValue) }
     fun setKeepScreenOn(on: Boolean) = edit { putBoolean("wakelock", on) }
     fun setSounds(on: Boolean) = edit { putBoolean("sounds", on) }
-    fun setGridAtBottom(on: Boolean) = edit { putBoolean("invert", on) }
+    fun setHaptics(on: Boolean) = edit { putBoolean("haptics", on) }
     fun setGridOnRight(on: Boolean) = edit { putBoolean("grid_right", on) }
     fun setShowIncorrectWords(on: Boolean) = edit { putBoolean("show_incorrect", on) }
     fun setTimedGame(on: Boolean) = edit { putBoolean("timed_game", on) }

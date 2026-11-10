@@ -65,6 +65,8 @@ class GameActions(
     val options: () -> Unit,
     val help: () -> Unit,
     val define: (String) -> Unit,
+    /** Starts the current newspaper puzzle again from scratch. */
+    val restart: () -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,6 +74,7 @@ class GameActions(
 fun GameScreen(state: GameUiState, settings: Settings, onMessageShown: () -> Unit, actions: GameActions) {
     var menuOpen by remember { mutableStateOf(false) }
     var confirmFinish by remember { mutableStateOf(false) }
+    var confirmRestart by remember { mutableStateOf(false) }
     var lookUp by rememberSaveable { mutableStateOf<String?>(null) }
     val game = state.game
     val snackbar = remember { SnackbarHostState() }
@@ -112,6 +115,9 @@ fun GameScreen(state: GameUiState, settings: Settings, onMessageShown: () -> Uni
                             }
                             DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem({ Text("New game") }, { menuOpen = false; actions.newGame() })
+                                if (game?.puzzle?.date != null) {
+                                    DropdownMenuItem({ Text("Restart puzzle") }, { menuOpen = false; confirmRestart = true })
+                                }
                                 DropdownMenuItem({ Text("Saved games") }, { menuOpen = false; actions.savedGames() })
                                 DropdownMenuItem({ Text("Options") }, { menuOpen = false; actions.options() })
                                 DropdownMenuItem({ Text("Help") }, { menuOpen = false; actions.help() })
@@ -140,6 +146,9 @@ fun GameScreen(state: GameUiState, settings: Settings, onMessageShown: () -> Uni
             dismissButton = { TextButton({ confirmFinish = false }) { Text("Keep playing") } },
         )
     }
+    if (confirmRestart && game != null) {
+        RestartDialog(game, onConfirm = { confirmRestart = false; actions.restart() }, onDismiss = { confirmRestart = false })
+    }
     lookUp?.let { word ->
         AlertDialog(
             onDismissRequest = { lookUp = null },
@@ -167,99 +176,6 @@ private fun restingText(game: GameState): String = when {
     game.rating != null -> game.rating!!.label.uppercase() + "!"
     game.timed && game.remainingMs == 0L -> "TIME'S UP!"
     else -> "FINISHED"
-}
-
-@Composable
-private fun GameLayout(
-    state: GameUiState,
-    game: GameState,
-    settings: Settings,
-    actions: GameActions,
-    onLookUp: (String) -> Unit,
-) {
-    val entry: @Composable (Modifier) -> Unit = { m ->
-        WordEntry(
-            word = state.currentWord,
-            flash = state.flash,
-            restingText = restingText(game),
-            enabled = state.playing,
-            sounds = settings.sounds,
-            onDelete = actions.delete,
-            onClear = actions.clear,
-            onSubmit = actions.submit,
-            modifier = m,
-        )
-    }
-    val click = rememberClick(settings.sounds)
-    val grid: @Composable (Modifier) -> Unit = { m ->
-        LetterGrid(
-            game.puzzle.letters, state.selection, enabled = state.playing,
-            onTap = { click(); actions.tapLetter(it) }, modifier = m,
-        )
-    }
-    val timer: @Composable () -> Unit = {
-        if (game.timed && !game.finished) TimerBar(game, Modifier.fillMaxWidth())
-    }
-
-    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        val wide = maxWidth > maxHeight && maxWidth >= 560.dp
-        if (wide) {
-            // Landscape and large screens: grid and controls on one side, words on
-            // the other. The grid goes on the left unless the player chose the right.
-            Row(Modifier.fillMaxSize().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                val controls: @Composable () -> Unit = {
-                    Column(
-                        Modifier.fillMaxHeight().widthIn(max = 520.dp).weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        grid(Modifier.weight(1f, fill = false))
-                        entry(Modifier.fillMaxWidth())
-                        timer()
-                    }
-                }
-                val words: @Composable () -> Unit = {
-                    Column(Modifier.fillMaxHeight().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TargetsPanel(game, Modifier.fillMaxWidth(), horizontal = true)
-                        WordList(game, onLookUp, Modifier.weight(1f).fillMaxWidth())
-                    }
-                }
-                if (settings.gridOnRight) {
-                    words()
-                    controls()
-                } else {
-                    controls()
-                    words()
-                }
-            }
-        } else {
-            // Portrait: targets beside the grid, as in the original.
-            val top: @Composable () -> Unit = {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TargetsPanel(game, Modifier.weight(0.4f))
-                    grid(Modifier.weight(0.6f))
-                }
-            }
-            val words: @Composable (Modifier) -> Unit = { m -> WordList(game, onLookUp, m.fillMaxWidth()) }
-            Column(
-                Modifier.fillMaxSize().widthIn(max = 640.dp).align(Alignment.TopCenter),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (settings.gridAtBottom) {
-                    words(Modifier.weight(1f))
-                    timer()
-                    entry(Modifier.fillMaxWidth())
-                    top()
-                    Spacer(Modifier.height(4.dp))
-                } else {
-                    top()
-                    timer()
-                    entry(Modifier.fillMaxWidth())
-                    words(Modifier.weight(1f))
-                }
-            }
-        }
-    }
 }
 
 /** Shown on the game screen's menu and the new game screen. */
@@ -351,4 +267,22 @@ private fun ScrollingText(sections: List<Pair<String, String>>) {
             }
         }
     }
+}
+
+/** Confirms starting a newspaper puzzle again; the timed setting applies to the fresh start. */
+@Composable
+fun RestartDialog(game: GameState, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val found = game.playerWords.size
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Restart this puzzle?") },
+        text = {
+            Text(
+                (if (found > 0) "The $found word${if (found == 1) "" else "s"} entered so far will be cleared. " else "") +
+                    "It starts again using the current timed game setting.",
+            )
+        },
+        confirmButton = { TextButton(onConfirm) { Text("Restart") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
 }
