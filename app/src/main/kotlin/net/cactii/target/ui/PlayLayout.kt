@@ -186,7 +186,14 @@ fun PlayLayout(
         WordStrip(game, settings.showIncorrectWords, onClick = { showWords = true }, modifier = m)
     }
     val wordLine: @Composable (Modifier) -> Unit = { m ->
-        CurrentWordLine(state.currentWord, flash, if (state.playing) "" else restingText, anchors, m)
+        // A quiet hint as soon as the letters spell a word already in the list.
+        val word = state.currentWord
+        val hint = when {
+            !state.playing || word !in game.playerWords -> null
+            game.isCorrect(word) -> "Already found"
+            else -> "Already tried"
+        }
+        CurrentWordLine(word, flash, hint, if (state.playing) "" else restingText, anchors, m)
     }
     val timer: @Composable (Modifier) -> Unit = { m ->
         if (game.timed && !game.finished) TimerBar(game, m) else Spacer(m.height(0.dp))
@@ -470,7 +477,14 @@ private fun WordsSheet(game: GameState, showIncorrect: Boolean, onDismiss: () ->
 // ---- The word being built ----
 
 @Composable
-private fun CurrentWordLine(word: String, flash: Flash?, resting: String, anchors: Anchors, modifier: Modifier) {
+private fun CurrentWordLine(
+    word: String,
+    flash: Flash?,
+    hint: String?,
+    resting: String,
+    anchors: Anchors,
+    modifier: Modifier,
+) {
     val colors = LocalGameColors.current
     val shake = remember { Animatable(0f) }
     // While a rejected word shakes, it stays on show in red even if the selection was cleared.
@@ -509,7 +523,12 @@ private fun CurrentWordLine(word: String, flash: Flash?, resting: String, anchor
                 fontSize = 36.sp,
                 maxLines = 1,
                 softWrap = false,
-                color = if (rejected != null) colors.bad else MaterialTheme.colorScheme.onBackground,
+                // A word already in the list is dimmed while it's being typed.
+                color = when {
+                    rejected != null -> colors.bad
+                    hint != null -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    else -> MaterialTheme.colorScheme.onBackground
+                },
             )
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.8f).height(2.dp)
@@ -519,9 +538,10 @@ private fun CurrentWordLine(word: String, flash: Flash?, resting: String, anchor
         // Reserve the space so the layout doesn't jump when a message appears.
         Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) {
             val m = message
-            androidx.compose.animation.AnimatedVisibility(m != null, enter = fadeIn(), exit = fadeOut()) {
+            // A result message takes priority; otherwise the already-entered hint.
+            androidx.compose.animation.AnimatedVisibility(m != null || hint != null, enter = fadeIn(), exit = fadeOut()) {
                 Text(
-                    m?.text ?: "",
+                    m?.text ?: hint ?: "",
                     style = MaterialTheme.typography.titleSmall,
                     color = when (m?.kind) {
                         Flash.Kind.GOOD -> colors.good
