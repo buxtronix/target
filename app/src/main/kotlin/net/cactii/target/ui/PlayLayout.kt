@@ -226,9 +226,9 @@ fun PlayLayout(
                 val info: @Composable () -> Unit = {
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         goals(Modifier.fillMaxWidth())
+                        if (settings.lengthHints) lengths(Modifier.fillMaxWidth())
                         // The words fill whatever height is left.
                         Box(Modifier.weight(1f).fillMaxWidth()) { words(Modifier.fillMaxWidth()) }
-                        if (settings.lengthHints) lengths(Modifier.fillMaxWidth())
                         wordLine(Modifier.fillMaxWidth())
                         timer(Modifier.fillMaxWidth())
                     }
@@ -252,7 +252,7 @@ fun PlayLayout(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 goals(Modifier.fillMaxWidth().padding(top = 4.dp))
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(4.dp))
                 // The grid gets its size first (up to three quarters of the width,
                 // leaving room for the word line, timer and buttons); the words
                 // fill whatever height is left above, and the words-by-length row
@@ -267,12 +267,13 @@ fun PlayLayout(
                         Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Box(Modifier.weight(1f).fillMaxWidth()) { words(Modifier.fillMaxWidth()) }
-                        Spacer(Modifier.height(8.dp))
+                        // Word lengths sit with the goals they relate to.
                         if (showLengths) {
                             lengths(Modifier.fillMaxWidth())
                             Spacer(Modifier.height(8.dp))
                         }
+                        Box(Modifier.weight(1f).fillMaxWidth()) { words(Modifier.fillMaxWidth()) }
+                        Spacer(Modifier.height(8.dp))
                         wordLine(Modifier.fillMaxWidth())
                         Spacer(Modifier.height(8.dp))
                         if (game.timed && !game.finished) {
