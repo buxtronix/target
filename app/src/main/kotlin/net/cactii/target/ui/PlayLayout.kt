@@ -66,6 +66,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -80,6 +82,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -182,9 +185,10 @@ fun PlayLayout(
     }
 
     val goals: @Composable (Modifier) -> Unit = { m -> GoalGauges(targets, shownCount, anchors, m) }
-    val strip: @Composable (Modifier) -> Unit = { m ->
-        WordStrip(game, settings.showIncorrectWords, onClick = { showWords = true }, modifier = m)
+    val words: @Composable (Modifier) -> Unit = { m ->
+        WordArea(game, settings.showIncorrectWords, onClick = { showWords = true }, modifier = m)
     }
+    val lengths: @Composable (Modifier) -> Unit = { m -> LengthHints(game, m) }
     val wordLine: @Composable (Modifier) -> Unit = { m ->
         // A quiet hint as soon as the letters spell a word already in the list.
         val word = state.currentWord
@@ -222,8 +226,9 @@ fun PlayLayout(
                 val info: @Composable () -> Unit = {
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         goals(Modifier.fillMaxWidth())
-                        strip(Modifier.fillMaxWidth())
-                        Spacer(Modifier.weight(1f))
+                        // The words fill whatever height is left.
+                        Box(Modifier.weight(1f).fillMaxWidth()) { words(Modifier.fillMaxWidth()) }
+                        if (settings.lengthHints) lengths(Modifier.fillMaxWidth())
                         wordLine(Modifier.fillMaxWidth())
                         timer(Modifier.fillMaxWidth())
                     }
@@ -248,17 +253,26 @@ fun PlayLayout(
             ) {
                 goals(Modifier.fillMaxWidth().padding(top = 4.dp))
                 Spacer(Modifier.height(12.dp))
-                strip(Modifier.fillMaxWidth())
-                // The lower part sits at the bottom; the grid is as wide as the
-                // screen allows while leaving room for the word line, timer and buttons.
+                // The grid gets its size first (up to three quarters of the width,
+                // leaving room for the word line, timer and buttons); the words
+                // fill whatever height is left above, and the words-by-length row
+                // shows when there's room for it.
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val below = 76.dp + 8.dp + (if (game.timed && !game.finished) 44.dp else 0.dp) + 16.dp + 72.dp
-                    val gridSize = minOf(maxWidth * 0.75f, maxHeight - below).coerceAtLeast(120.dp)
+                    val minWords = 48.dp
+                    val gridSize = minOf(maxWidth * 0.75f, maxHeight - below - minWords - 12.dp).coerceAtLeast(120.dp)
+                    val spare = maxHeight - below - gridSize - 12.dp
+                    val showLengths = settings.lengthHints && spare >= minWords + LENGTH_ROW_HEIGHT + 8.dp
                     Column(
                         Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Bottom,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
+                        Box(Modifier.weight(1f).fillMaxWidth()) { words(Modifier.fillMaxWidth()) }
+                        Spacer(Modifier.height(8.dp))
+                        if (showLengths) {
+                            lengths(Modifier.fillMaxWidth())
+                            Spacer(Modifier.height(8.dp))
+                        }
                         wordLine(Modifier.fillMaxWidth())
                         Spacer(Modifier.height(8.dp))
                         if (game.timed && !game.finished) {
@@ -404,62 +418,181 @@ private fun Gauge(
 
 // ---- Words found ----
 
-/** The word count and the most recent words on one line; tap to see them all. */
+private val LENGTH_ROW_HEIGHT = 40.dp
+
+/**
+ * The word count and the player's words, newest first, wrapping onto as many
+ * rows as fit. If they don't all fit, the last item says how many more there
+ * are. Tap anywhere for the full list.
+ */
 @Composable
-private fun WordStrip(game: GameState, showIncorrect: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun WordArea(game: GameState, showIncorrect: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val colors = LocalGameColors.current
-    val recent = game.playerWords.asReversed().filter { showIncorrect || game.isCorrect(it) }
+    val words = game.playerWords.asReversed().filter { showIncorrect || game.isCorrect(it) }
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = colors.panel,
         modifier = modifier
-            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(24.dp))
             .clickable(onClickLabel = "Show all words", onClick = onClick),
     ) {
-        Row(Modifier.padding(start = 6.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.padding(vertical = 6.dp).size(36.dp).clip(CircleShape).background(colors.good),
-                contentAlignment = Alignment.Center,
+        Box(Modifier.padding(horizontal = 6.dp, vertical = 5.dp)) {
+            WordFlow(
+                count = game.correctCount,
+                words = words,
+                isCorrect = game::isCorrect,
+                emptyText = if (game.finished) "See all words" else "Your words appear here",
+            )
+        }
+    }
+}
+
+/** Lays out the count, words and a "+N more" or expand marker in wrapping rows, within the height available. */
+@Composable
+private fun WordFlow(count: Int, words: List<String>, isCorrect: (String) -> Boolean, emptyText: String) {
+    val colors = LocalGameColors.current
+    SubcomposeLayout { constraints ->
+        val maxWidth = constraints.maxWidth
+        val maxHeight = if (constraints.hasBoundedHeight) constraints.maxHeight else Int.MAX_VALUE
+        val gapX = 10.dp.roundToPx()
+        val gapY = 2.dp.roundToPx()
+        val loose = Constraints(maxWidth = maxWidth)
+
+        val badge = subcompose("badge") { CountBadge(count) }.first().measure(loose)
+        val chips = if (words.isEmpty()) {
+            listOf(subcompose("empty") {
+                Text(
+                    emptyText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }.first().measure(loose))
+        } else {
+            words.mapIndexed { i, w ->
+                subcompose("w:$w") { WordChip(w, isCorrect(w), newest = i == 0) }.first().measure(loose)
+            }
+        }
+        val expand = subcompose("expand") {
+            Icon(Icons.Default.ExpandLess, contentDescription = null, modifier = Modifier.padding(horizontal = 4.dp))
+        }.first().measure(loose)
+        val rowHeight = maxOf(badge.height, chips.maxOf { it.height }, expand.height)
+
+        // Places the badge, the first [shown] chips and [tail] in rows; returns null if they don't fit.
+        fun arrange(shown: Int, tail: Placeable): List<Pair<Placeable, IntOffset>>? {
+            val placed = mutableListOf<Pair<Placeable, IntOffset>>()
+            var x = 0
+            var y = 0
+            for (p in listOf(badge) + chips.take(shown) + tail) {
+                if (x > 0 && x + p.width > maxWidth) {
+                    x = 0
+                    y += rowHeight + gapY
+                }
+                if (y + rowHeight > maxHeight) return null
+                placed += p to IntOffset(x, y + (rowHeight - p.height) / 2)
+                x += p.width + gapX
+            }
+            return placed
+        }
+
+        var layoutItems = arrange(chips.size, expand)
+        if (layoutItems == null && words.isNotEmpty()) {
+            // Show as many words as fit with a "+N more" marker at the end.
+            val widest = subcompose("more-measure") { MoreChip(words.size) }.first().measure(loose)
+            var shown = chips.size - 1
+            while (shown > 0 && arrange(shown, widest) == null) shown--
+            val more = subcompose("more") { MoreChip(words.size - shown) }.first().measure(loose)
+            layoutItems = arrange(shown, more) ?: arrange(0, more)
+        }
+        val items = layoutItems ?: listOf(badge to IntOffset(0, 0))
+        val height = items.maxOf { it.second.y + it.first.height }.coerceAtMost(maxHeight)
+        layout(maxWidth, height) {
+            items.forEach { (p, at) -> p.place(at) }
+        }
+    }
+}
+
+@Composable
+private fun CountBadge(count: Int) {
+    val colors = LocalGameColors.current
+    Box(
+        Modifier.size(32.dp).clip(CircleShape).background(colors.good),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "$count",
+            color = colors.onGood,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.semantics { contentDescription = "$count words found" },
+        )
+    }
+}
+
+@Composable
+private fun WordChip(word: String, correct: Boolean, newest: Boolean) {
+    val colors = LocalGameColors.current
+    Text(
+        word,
+        fontFamily = Handwriting,
+        fontSize = 20.sp,
+        maxLines = 1,
+        softWrap = false,
+        fontWeight = if (newest) FontWeight.Bold else null,
+        color = if (correct) MaterialTheme.colorScheme.onSurface else colors.bad,
+        textDecoration = if (correct) null else TextDecoration.LineThrough,
+        modifier = if (newest) Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background((if (correct) colors.good else colors.bad).copy(alpha = 0.18f))
+            .padding(horizontal = 6.dp) else Modifier.padding(horizontal = 2.dp),
+    )
+}
+
+@Composable
+private fun MoreChip(more: Int) {
+    Text(
+        "+$more more",
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    )
+}
+
+/** For each word length: how many of the puzzle's words have it, and how many are found. */
+@Composable
+private fun LengthHints(game: GameState, modifier: Modifier) {
+    val colors = LocalGameColors.current
+    val totals = remember(game.puzzle) { game.puzzle.answers.groupingBy { it.length }.eachCount().toSortedMap() }
+    val found = game.playerWords.filter(game::isCorrect).groupingBy { it.length }.eachCount()
+    Row(
+        modifier.height(LENGTH_ROW_HEIGHT),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        totals.forEach { (length, total) ->
+            val n = found[length] ?: 0
+            val done = n >= total
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.semantics {
+                    contentDescription = "$length-letter words: $n of $total found"
+                },
             ) {
                 Text(
-                    "${game.correctCount}",
-                    color = colors.onGood,
+                    "$length letters",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (done) colors.good else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "$n/$total",
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.semantics { contentDescription = "${game.correctCount} words found" },
+                    color = if (done) colors.good else MaterialTheme.colorScheme.onBackground,
                 )
             }
-            Spacer(Modifier.size(10.dp))
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (recent.isEmpty()) {
-                    Text(
-                        if (game.finished) "See all words" else "Your words appear here",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                recent.take(5).forEachIndexed { i, w ->
-                    val ok = game.isCorrect(w)
-                    val newest = i == 0
-                    Text(
-                        w,
-                        fontWeight = if (newest) FontWeight.Bold else null,
-                        modifier = if (newest) Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background((if (ok) colors.good else colors.bad).copy(alpha = 0.18f))
-                            .padding(horizontal = 6.dp) else Modifier,
-                        fontFamily = Handwriting,
-                        fontSize = 20.sp,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip,
-                        color = if (ok) MaterialTheme.colorScheme.onSurface else colors.bad,
-                        textDecoration = if (ok) null else TextDecoration.LineThrough,
-                    )
-                }
-            }
-            Icon(Icons.Default.ExpandLess, contentDescription = null)
         }
     }
 }

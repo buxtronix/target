@@ -423,6 +423,7 @@ fun OptionsScreen(
     onKeepScreenOn: (Boolean) -> Unit,
     onSounds: (Boolean) -> Unit,
     onHaptics: (Boolean) -> Unit,
+    onLengthHints: (Boolean) -> Unit,
     onGridOnRight: (Boolean) -> Unit,
     onShowIncorrect: (Boolean) -> Unit,
     onBack: () -> Unit,
@@ -449,6 +450,7 @@ fun OptionsScreen(
                 SwitchItem("Keep screen on", "While the game is open", settings.keepScreenOn, onKeepScreenOn)
                 SwitchItem("Sounds", "Click when tapping letters and buttons", settings.sounds, onSounds)
                 SwitchItem("Vibration", "Buzz for letters, words and goals", settings.haptics, onHaptics)
+                SwitchItem("Words by length", "Show how many words of each length there are to find", settings.lengthHints, onLengthHints)
                 SwitchItem("Show incorrect words", "Keep words that aren't in the list, crossed out", settings.showIncorrectWords, onShowIncorrect)
                 SwitchItem("Grid on the right", "In landscape, put the grid to the right of your words", settings.gridOnRight, onGridOnRight)
             }

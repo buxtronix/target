@@ -29,6 +29,8 @@ data class Settings(
     val sounds: Boolean = true,
     /** Vibrate on taps, submissions and goals. */
     val haptics: Boolean = true,
+    /** Show how many words of each length there are, and how many are found. */
+    val lengthHints: Boolean = true,
     /** In landscape, put the grid on the right instead of the left. */
     val gridOnRight: Boolean = false,
     /** Whether words not in the word list stay in the player's list (struck through). */
@@ -56,6 +58,7 @@ class SettingsStore(context: Context) {
             keepScreenOn = prefs.getBoolean("wakelock", true),
             sounds = prefs.getBoolean("sounds", true),
             haptics = prefs.getBoolean("haptics", true),
+            lengthHints = prefs.getBoolean("length_hints", true),
             gridOnRight = prefs.getBoolean("grid_right", false),
             showIncorrectWords = prefs.getBoolean("show_incorrect", true),
             timedGame = prefs.getBoolean("timed_game", true),
@@ -72,6 +75,7 @@ class SettingsStore(context: Context) {
     fun setKeepScreenOn(on: Boolean) = edit { putBoolean("wakelock", on) }
     fun setSounds(on: Boolean) = edit { putBoolean("sounds", on) }
     fun setHaptics(on: Boolean) = edit { putBoolean("haptics", on) }
+    fun setLengthHints(on: Boolean) = edit { putBoolean("length_hints", on) }
     fun setGridOnRight(on: Boolean) = edit { putBoolean("grid_right", on) }
     fun setShowIncorrectWords(on: Boolean) = edit { putBoolean("show_incorrect", on) }
     fun setTimedGame(on: Boolean) = edit { putBoolean("timed_game", on) }

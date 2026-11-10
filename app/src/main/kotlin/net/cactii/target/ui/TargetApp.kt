@@ -138,6 +138,7 @@ fun TargetApp(vm: GameViewModel) {
                 onKeepScreenOn = vm.settings::setKeepScreenOn,
                 onSounds = vm.settings::setSounds,
                 onHaptics = vm.settings::setHaptics,
+                onLengthHints = vm.settings::setLengthHints,
                 onGridOnRight = vm.settings::setGridOnRight,
                 onShowIncorrect = vm.settings::setShowIncorrectWords,
                 onBack = { nav.back() },
