@@ -1,0 +1,672 @@
+package net.cactii.target.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.random.Random
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import net.cactii.target.Flash
+import net.cactii.target.GameUiState
+import net.cactii.target.data.Settings
+import net.cactii.target.game.GameState
+import net.cactii.target.game.Target
+
+/** How long a correct word takes to fly into its goal. */
+private const val FLIGHT_MS = 450
+
+/** Screen positions of things the overlay animates between, relative to the play area. */
+private class Anchors {
+    val gauges = mutableStateMapOf<Int, Offset>()
+    var word by mutableStateOf(Offset.Zero)
+    var origin by mutableStateOf(Offset.Zero)
+}
+
+/** Which goal a player with [count] correct words is working towards (the last once all are reached). */
+private fun activeGoal(targets: List<Target>, count: Int): Int =
+    targets.indexOfFirst { count < it.words }.let { if (it < 0) targets.lastIndex else it }
+
+/**
+ * The game, laid out top to bottom: goals, recent words, the word being
+ * built, the timer, the grid and the action buttons. In landscape the
+ * grid and buttons sit beside the rest.
+ */
+@Composable
+fun PlayLayout(
+    state: GameUiState,
+    game: GameState,
+    settings: Settings,
+    actions: GameActions,
+    restingText: String,
+    onLookUp: (String) -> Unit,
+) {
+    val anchors = remember { Anchors() }
+    val targets = game.puzzle.targets
+    val click = rememberClick(settings.sounds)
+    var showWords by remember { mutableStateOf(false) }
+
+    // The gauges lag behind the real count while a word is flying into them.
+    var shownCount by remember(game.puzzle) { mutableIntStateOf(game.correctCount) }
+    LaunchedEffect(game.correctCount) {
+        if (game.correctCount > shownCount) delay(FLIGHT_MS.toLong())
+        shownCount = game.correctCount
+    }
+    // Show every word, found and missed, once the game ends.
+    LaunchedEffect(game.finished) { if (game.finished && state.flash?.complete != true) showWords = true }
+
+    val goals: @Composable (Modifier) -> Unit = { m -> GoalGauges(targets, shownCount, anchors, m) }
+    val strip: @Composable (Modifier) -> Unit = { m ->
+        WordStrip(game, settings.showIncorrectWords, onClick = { showWords = true }, modifier = m)
+    }
+    val wordLine: @Composable (Modifier) -> Unit = { m ->
+        CurrentWordLine(state.currentWord, state.flash, if (state.playing) "" else restingText, anchors, m)
+    }
+    val timer: @Composable (Modifier) -> Unit = { m ->
+        if (game.timed && !game.finished) TimerBar(game, m) else Spacer(m.height(0.dp))
+    }
+    val grid: @Composable (Modifier) -> Unit = { m ->
+        LetterGrid(
+            game.puzzle.letters, state.selection, enabled = state.playing,
+            onTap = { click(); actions.tapLetter(it) }, modifier = m,
+        )
+    }
+    val buttons: @Composable (Modifier) -> Unit = { m ->
+        ActionButtons(state.playing, state.currentWord.isNotEmpty(), click, actions, m)
+    }
+
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { anchors.origin = it.positionInRoot() },
+    ) {
+        val wide = maxWidth > maxHeight && maxWidth >= 560.dp
+        if (wide) {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                val info: @Composable () -> Unit = {
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        goals(Modifier.fillMaxWidth())
+                        strip(Modifier.fillMaxWidth())
+                        Spacer(Modifier.weight(1f))
+                        wordLine(Modifier.fillMaxWidth())
+                        timer(Modifier.fillMaxWidth())
+                    }
+                }
+                val board: @Composable () -> Unit = {
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        grid(Modifier.weight(1f, fill = false))
+                        buttons(Modifier.widthIn(max = 420.dp).fillMaxWidth())
+                    }
+                }
+                if (settings.gridOnRight) { info(); board() } else { board(); info() }
+            }
+        } else {
+            Column(
+                Modifier.fillMaxSize().widthIn(max = 600.dp).align(Alignment.TopCenter)
+                    .padding(horizontal = 16.dp).padding(bottom = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                goals(Modifier.fillMaxWidth().padding(top = 4.dp))
+                Spacer(Modifier.height(12.dp))
+                strip(Modifier.fillMaxWidth())
+                // The lower part sits at the bottom; the grid is as wide as the
+                // screen allows while leaving room for the word line, timer and buttons.
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val below = 76.dp + 8.dp + (if (game.timed && !game.finished) 44.dp else 0.dp) + 16.dp + 72.dp
+                    val gridSize = minOf(maxWidth, maxHeight - below).coerceAtLeast(120.dp)
+                    Column(
+                        Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Bottom,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        wordLine(Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(8.dp))
+                        if (game.timed && !game.finished) {
+                            timer(Modifier.fillMaxWidth())
+                            Spacer(Modifier.height(12.dp))
+                        }
+                        grid(Modifier.size(gridSize))
+                        Spacer(Modifier.height(16.dp))
+                        buttons(Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        }
+
+        // Animations drawn over the whole game.
+        Effects(state.flash, targets, game.correctCount, anchors)
+    }
+
+    if (showWords) {
+        WordsSheet(game, settings.showIncorrectWords, onDismiss = { showWords = false }, onWordClick = {
+            showWords = false
+            onLookUp(it)
+        })
+    }
+}
+
+// ---- Goals ----
+
+@Composable
+private fun GoalGauges(targets: List<Target>, count: Int, anchors: Anchors, modifier: Modifier) {
+    val active = activeGoal(targets, count)
+    Row(modifier, horizontalArrangement = Arrangement.SpaceEvenly) {
+        targets.forEachIndexed { i, target ->
+            val previous = if (i == 0) 0 else targets[i - 1].words
+            val reached = count >= target.words
+            val fraction = when {
+                reached -> 1f
+                i == active -> ((count - previous).toFloat() / (target.words - previous).coerceAtLeast(1)).coerceIn(0f, 1f)
+                else -> 0f
+            }
+            Gauge(
+                target, fraction, reached, active = i == active && !reached,
+                modifier = Modifier.weight(1f),
+                onCentre = { anchors.gauges[i] = it },
+            )
+        }
+    }
+}
+
+@Composable
+private fun Gauge(
+    target: Target,
+    fraction: Float,
+    reached: Boolean,
+    active: Boolean,
+    modifier: Modifier,
+    onCentre: (Offset) -> Unit,
+) {
+    val colors = LocalGameColors.current
+    val shown by animateFloatAsState(fraction, tween(500, easing = FastOutSlowInEasing), label = "gauge")
+    // A little pop when a goal is reached.
+    val pop = remember { Animatable(1f) }
+    var wasReached by remember { mutableStateOf(reached) }
+    LaunchedEffect(reached) {
+        if (reached && !wasReached) {
+            pop.animateTo(1.25f, tween(150))
+            pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+        }
+        wasReached = reached
+    }
+    val arcColor = if (reached) colors.good else MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f)
+    Column(
+        modifier.semantics {
+            contentDescription = "${target.label}: ${target.words} words" + if (reached) ", reached" else ""
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(64.dp)
+                .scale(pop.value)
+                .onGloballyPositioned { c ->
+                    val b = c.boundsInRoot()
+                    onCentre(b.center)
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val stroke = 6.dp.toPx()
+                val inset = stroke / 2
+                val arcSize = Size(size.width - stroke, size.height - stroke)
+                drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+                if (shown > 0f) {
+                    drawArc(
+                        arcColor, -90f, 360f * shown, false, Offset(inset, inset), arcSize,
+                        style = Stroke(stroke, cap = StrokeCap.Round),
+                    )
+                }
+            }
+            if (reached) {
+                Icon(Icons.Default.Check, contentDescription = null, tint = colors.good, modifier = Modifier.size(32.dp))
+            } else {
+                Text(
+                    "${target.words}",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                    color = if (active) MaterialTheme.colorScheme.onBackground
+                    else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            target.label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+            color = if (reached) colors.good else MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+        )
+    }
+}
+
+// ---- Words found ----
+
+/** The word count and the most recent words on one line; tap to see them all. */
+@Composable
+private fun WordStrip(game: GameState, showIncorrect: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val colors = LocalGameColors.current
+    val recent = game.playerWords.asReversed().filter { showIncorrect || game.isCorrect(it) }
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = colors.panel,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(onClickLabel = "Show all words", onClick = onClick),
+    ) {
+        Row(Modifier.padding(start = 6.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.padding(vertical = 6.dp).size(36.dp).clip(CircleShape).background(colors.good),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "${game.correctCount}",
+                    color = if (colors.dark) Color(0xFF10210F) else Color.White,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.semantics { contentDescription = "${game.correctCount} words found" },
+                )
+            }
+            Spacer(Modifier.size(10.dp))
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (recent.isEmpty()) {
+                    Text(
+                        if (game.finished) "See all words" else "Your words appear here",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                recent.take(5).forEach { w ->
+                    val ok = game.isCorrect(w)
+                    Text(
+                        w,
+                        fontFamily = Handwriting,
+                        fontSize = 20.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip,
+                        color = if (ok) MaterialTheme.colorScheme.onSurface else colors.bad,
+                        textDecoration = if (ok) null else TextDecoration.LineThrough,
+                    )
+                }
+            }
+            Icon(Icons.Default.ExpandLess, contentDescription = null)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WordsSheet(game: GameState, showIncorrect: Boolean, onDismiss: () -> Unit, onWordClick: (String) -> Unit) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+        val shown = if (showIncorrect) game else game.copy(playerWords = game.playerWords.filter(game::isCorrect))
+        WordList(shown, onWordClick, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp))
+    }
+}
+
+// ---- The word being built ----
+
+@Composable
+private fun CurrentWordLine(word: String, flash: Flash?, resting: String, anchors: Anchors, modifier: Modifier) {
+    val colors = LocalGameColors.current
+    val shake = remember { Animatable(0f) }
+    // While a rejected word shakes, it stays on show in red even if the selection was cleared.
+    var rejected by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<Flash?>(null) }
+    LaunchedEffect(flash?.id) {
+        val f = flash ?: return@LaunchedEffect
+        message = f
+        if (f.kind != Flash.Kind.GOOD) {
+            rejected = f.word
+            launch {
+                shake.animateTo(0f, keyframes {
+                    durationMillis = 420
+                    -18f at 50; 18f at 110; -14f at 170; 14f at 230; -8f at 290; 8f at 350; 0f at 420
+                })
+            }
+            delay(650)
+            rejected = null
+        }
+        delay(1400)
+        if (message?.id == f.id) message = null
+    }
+    val shownWord = rejected ?: word
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .onGloballyPositioned { anchors.word = it.boundsInRoot().center }
+                .offset { IntOffset(shake.value.dp.roundToPx(), 0) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                shownWord.ifEmpty { resting },
+                fontFamily = Handwriting,
+                fontSize = 36.sp,
+                maxLines = 1,
+                softWrap = false,
+                color = if (rejected != null) colors.bad else MaterialTheme.colorScheme.onBackground,
+            )
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.8f).height(2.dp)
+                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f)),
+            )
+        }
+        // Reserve the space so the layout doesn't jump when a message appears.
+        Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) {
+            val m = message
+            androidx.compose.animation.AnimatedVisibility(m != null, enter = fadeIn(), exit = fadeOut()) {
+                Text(
+                    m?.text ?: "",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = when (m?.kind) {
+                        Flash.Kind.GOOD -> colors.good
+                        Flash.Kind.BAD -> colors.bad
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+        }
+    }
+}
+
+// ---- Buttons ----
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ActionButtons(playing: Boolean, hasWord: Boolean, click: () -> Unit, actions: GameActions, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        RoundButton(
+            enabled = playing, description = "Shuffle letters",
+            onClick = { click(); actions.shuffle() },
+        ) { Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(28.dp)) }
+        RoundButton(
+            enabled = playing && hasWord, description = "Delete letter",
+            onClick = { click(); actions.delete() },
+            onLongClick = { click(); actions.clear() }, longClickLabel = "Clear word",
+        ) { Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = null, modifier = Modifier.size(28.dp)) }
+        RoundButton(
+            enabled = playing && hasWord, description = "Submit word", primary = true,
+            onClick = { click(); actions.submit() },
+        ) { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(34.dp)) }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RoundButton(
+    enabled: Boolean,
+    description: String,
+    onClick: () -> Unit,
+    primary: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    longClickLabel: String? = null,
+    icon: @Composable () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val container = if (primary) scheme.primary else scheme.primaryContainer
+    val content = if (primary) scheme.onPrimary else scheme.onPrimaryContainer
+    Surface(
+        shape = CircleShape,
+        color = if (enabled) container else container.copy(alpha = 0.4f),
+        contentColor = if (enabled) content else content.copy(alpha = 0.5f),
+        modifier = Modifier
+            .size(if (primary) 72.dp else 60.dp)
+            .clip(CircleShape)
+            .combinedClickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClickLabel = description,
+                onLongClick = onLongClick,
+                onLongClickLabel = longClickLabel,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = description },
+    ) {
+        Box(contentAlignment = Alignment.Center) { icon() }
+    }
+}
+
+// ---- Effects over the game ----
+
+@Composable
+private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: Anchors) {
+    val density = LocalDensity.current
+    Box(Modifier.fillMaxSize()) {
+        // A correct word flies from the word line into the goal it counts towards.
+        val flight = remember { Animatable(1f) }
+        var flying by remember { mutableStateOf<Pair<String, Int>?>(null) }
+        LaunchedEffect(flash?.id) {
+            val f = flash ?: return@LaunchedEffect
+            if (f.kind == Flash.Kind.GOOD && f.word.isNotEmpty()) {
+                flying = f.word to activeGoal(targets, count - 1)
+                flight.snapTo(0f)
+                flight.animateTo(1f, tween(FLIGHT_MS, easing = FastOutSlowInEasing))
+                flying = null
+            }
+        }
+        flying?.let { (word, goal) ->
+            val start = anchors.word - anchors.origin
+            val end = (anchors.gauges[goal] ?: anchors.word) - anchors.origin
+            val p = flight.value
+            // Arc upwards slightly as it travels.
+            val pos = Offset(
+                start.x + (end.x - start.x) * p,
+                start.y + (end.y - start.y) * p - sin(p * Math.PI).toFloat() * with(density) { 40.dp.toPx() },
+            )
+            Text(
+                word,
+                fontFamily = Handwriting,
+                fontSize = 36.sp,
+                color = LocalGameColors.current.good,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .graphicsLayer {
+                        val s = 1f - 0.85f * p
+                        scaleX = s; scaleY = s
+                        alpha = if (p < 0.7f) 1f else (1f - (p - 0.7f) / 0.3f)
+                        translationX = pos.x - size.width / 2
+                        translationY = pos.y - size.height / 2
+                    },
+            )
+        }
+
+        // Celebrations: reaching a goal, the nine-letter word, or completing the puzzle.
+        var banner by remember { mutableStateOf<Pair<String, Long>?>(null) }
+        // Keeps the text while the banner fades out.
+        var bannerText by remember { mutableStateOf("") }
+        var burst by remember { mutableStateOf<Burst?>(null) }
+        LaunchedEffect(flash?.id) {
+            val f = flash ?: return@LaunchedEffect
+            if (f.kind != Flash.Kind.GOOD) return@LaunchedEffect
+            val text = when {
+                f.complete -> "Every word found!"
+                f.nineLetter -> "Nine-letter word!"
+                f.reachedGoal != null -> "${f.reachedGoal.label}!"
+                else -> null
+            } ?: return@LaunchedEffect
+            delay(FLIGHT_MS.toLong())
+            val goal = targets.indexOf(f.reachedGoal).takeIf { it >= 0 }
+            val from = goal?.let { anchors.gauges[it] } ?: anchors.word
+            burst = Burst(from - anchors.origin, big = f.complete || f.nineLetter, id = f.id)
+            banner = text to f.id
+            bannerText = text
+            delay(1800)
+            if (banner?.second == f.id) banner = null
+        }
+        burst?.let { Confetti(it) { if (burst?.id == it.id) burst = null } }
+        // The banner covers the word line, which is empty once the word has flown off.
+        val bannerCentre = anchors.word - anchors.origin
+        Box(
+            Modifier.fillMaxSize().layout { measurable, constraints ->
+                val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    val x = (bannerCentre.x - p.width / 2).roundToInt().coerceIn(0, (constraints.maxWidth - p.width).coerceAtLeast(0))
+                    val y = (bannerCentre.y - p.height / 2).roundToInt().coerceAtLeast(0)
+                    p.place(x, y)
+                }
+            },
+        ) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = banner != null,
+                enter = fadeIn() + scaleIn(initialScale = 0.6f, animationSpec = spring(Spring.DampingRatioMediumBouncy)),
+                exit = fadeOut(tween(400)),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = LocalGameColors.current.good,
+                    contentColor = if (LocalGameColors.current.dark) Color(0xFF10210F) else Color.White,
+                    shadowElevation = 8.dp,
+                ) {
+                    Text(
+                        bannerText,
+                        fontFamily = Handwriting,
+                        fontSize = 28.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private class Burst(val origin: Offset, val big: Boolean, val id: Long)
+
+private class Particle(
+    val angle: Float, val speed: Float, val spin: Float, val color: Color, val w: Float, val h: Float,
+)
+
+private val CONFETTI = listOf(
+    Color(0xFFE53935), Color(0xFFFDD835), Color(0xFF43A047), Color(0xFF1E88E5), Color(0xFF8E24AA), Color(0xFFFB8C00),
+)
+
+/** A short burst of confetti from [burst]'s origin, falling under gravity. */
+@Composable
+private fun Confetti(burst: Burst, onDone: () -> Unit) {
+    val particles = remember(burst.id) {
+        val r = Random(burst.id)
+        List(if (burst.big) 90 else 45) {
+            Particle(
+                angle = (-Math.PI / 2 + (r.nextFloat() - 0.5f) * Math.PI * 1.4).toFloat(),
+                speed = 500f + r.nextFloat() * (if (burst.big) 1100f else 700f),
+                spin = (r.nextFloat() - 0.5f) * 1080f,
+                color = CONFETTI[r.nextInt(CONFETTI.size)],
+                w = 5f + r.nextFloat() * 5f, // dp
+                h = 3f + r.nextFloat() * 3f,
+            )
+        }
+    }
+    val time = remember(burst.id) { Animatable(0f) }
+    LaunchedEffect(burst.id) {
+        time.animateTo(1.8f, tween(1800, easing = LinearEasing))
+        onDone()
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        val t = time.value
+        val gravity = 1600f
+        val fade = (1f - (t - 1.2f) / 0.6f).coerceIn(0f, 1f)
+        particles.forEach { p ->
+            val x = burst.origin.x + cos(p.angle) * p.speed * t * 0.9f
+            val y = burst.origin.y + sin(p.angle) * p.speed * t + gravity * t * t / 2
+            rotate(p.spin * t, Offset(x, y)) {
+                drawRect(
+                    p.color.copy(alpha = fade),
+                    topLeft = Offset(x - p.w.dp.toPx() / 2, y - p.h.dp.toPx() / 2),
+                    size = Size(p.w.dp.toPx(), p.h.dp.toPx()),
+                )
+            }
+        }
+    }
+}

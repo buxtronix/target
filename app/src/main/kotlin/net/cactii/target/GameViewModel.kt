@@ -27,11 +27,24 @@ import net.cactii.target.game.GameState
 import net.cactii.target.game.PuzzleDates
 import net.cactii.target.game.Spelling
 import net.cactii.target.game.SubmitResult
+import net.cactii.target.game.Target
 import net.cactii.target.game.submit
 import net.cactii.target.game.tick
 
-/** A short message shown over the word box, e.g. "GOOD! +25s". */
-data class Flash(val text: String, val kind: Kind, val id: Long = SystemClock.uptimeMillis()) {
+/**
+ * The outcome of a submission, for the UI to show and animate: a short
+ * [text] like "Good! +25s", the [word] that was submitted, and whether it
+ * reached a new goal, was a nine-letter word or completed the puzzle.
+ */
+data class Flash(
+    val text: String,
+    val kind: Kind,
+    val word: String = "",
+    val reachedGoal: Target? = null,
+    val nineLetter: Boolean = false,
+    val complete: Boolean = false,
+    val id: Long = SystemClock.uptimeMillis(),
+) {
     enum class Kind { GOOD, BAD, INFO }
 }
 
@@ -97,16 +110,23 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val s = _state.value
         val game = s.game ?: return
         if (!s.playing) return
-        val (next, result) = game.submit(s.currentWord)
+        val word = s.currentWord
+        if (word.isEmpty()) return
+        val (next, result) = game.submit(word)
+        val before = game.rating
+        val after = next.rating
+        val reached = after?.takeIf { it != before }
+        val nine = word.length == 9 && next.isCorrect(word)
         val flash = when (result) {
-            SubmitResult.TooShort -> Flash("TOO SHORT!", Flash.Kind.INFO)
-            is SubmitResult.MissingCentre -> Flash("USE THE ${result.centre}!", Flash.Kind.INFO)
-            SubmitResult.AlreadyHave -> Flash("GOT THAT ONE!", Flash.Kind.INFO)
+            SubmitResult.TooShort -> Flash("Too short", Flash.Kind.INFO, word)
+            is SubmitResult.MissingCentre -> Flash("Must use the ${result.centre}", Flash.Kind.INFO, word)
+            SubmitResult.AlreadyHave -> Flash("Already found", Flash.Kind.INFO, word)
             is SubmitResult.Good -> Flash(
-                if (result.bonusMs > 0) "GOOD! +${result.bonusMs / 1000}s" else "GOOD!", Flash.Kind.GOOD,
+                if (result.bonusMs > 0) "Good! +${result.bonusMs / 1000}s" else "Good!",
+                Flash.Kind.GOOD, word, reached, nine,
             )
-            SubmitResult.Unknown -> Flash("UNKNOWN!", Flash.Kind.BAD)
-            SubmitResult.Complete -> Flash("COMPLETE!", Flash.Kind.GOOD)
+            SubmitResult.Unknown -> Flash("Not in the word list", Flash.Kind.BAD, word)
+            SubmitResult.Complete -> Flash("Complete!", Flash.Kind.GOOD, word, reached, nine, complete = true)
         }
         val accepted = next !== game
         _state.update {

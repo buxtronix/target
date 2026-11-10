@@ -401,6 +401,7 @@ fun OptionsScreen(
     onSounds: (Boolean) -> Unit,
     onGridAtBottom: (Boolean) -> Unit,
     onGridOnRight: (Boolean) -> Unit,
+    onShowIncorrect: (Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
     var pickTheme by remember { mutableStateOf(false) }
@@ -424,7 +425,7 @@ fun OptionsScreen(
                 )
                 SwitchItem("Keep screen on", "While the game is open", settings.keepScreenOn, onKeepScreenOn)
                 SwitchItem("Sounds", "Click when tapping letters and buttons", settings.sounds, onSounds)
-                SwitchItem("Grid at bottom", "In portrait, put the grid below your words", settings.gridAtBottom, onGridAtBottom)
+                SwitchItem("Show incorrect words", "Keep words that aren't in the list, crossed out", settings.showIncorrectWords, onShowIncorrect)
                 SwitchItem("Grid on the right", "In landscape, put the grid to the right of your words", settings.gridOnRight, onGridOnRight)
             }
         }

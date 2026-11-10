@@ -103,9 +103,6 @@ fun GameScreen(state: GameUiState, settings: Settings, onMessageShown: () -> Uni
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                     actions = {
-                        IconButton(onClick = actions.shuffle, enabled = state.playing) {
-                            Icon(Icons.Default.Shuffle, contentDescription = "Shuffle letters")
-                        }
                         IconButton(onClick = { confirmFinish = true }, enabled = state.playing) {
                             Icon(Icons.Default.Flag, contentDescription = "Finish and score")
                         }
@@ -128,7 +125,7 @@ fun GameScreen(state: GameUiState, settings: Settings, onMessageShown: () -> Uni
                 when {
                     state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                     game == null -> NoGame(actions.newGame, Modifier.align(Alignment.Center))
-                    else -> GameLayout(state, game, settings, actions, onLookUp = { lookUp = it })
+                    else -> PlayLayout(state, game, settings, actions, restingText(game), onLookUp = { lookUp = it })
                 }
             }
         }

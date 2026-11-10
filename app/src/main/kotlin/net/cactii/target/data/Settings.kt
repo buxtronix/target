@@ -27,6 +27,8 @@ data class Settings(
     val gridAtBottom: Boolean = false,
     /** In landscape, put the grid on the right instead of the left. */
     val gridOnRight: Boolean = false,
+    /** Whether words not in the word list stay in the player's list (struck through). */
+    val showIncorrectWords: Boolean = true,
     val timedGame: Boolean = true,
 )
 
@@ -51,6 +53,7 @@ class SettingsStore(context: Context) {
             sounds = prefs.getBoolean("sounds", true),
             gridAtBottom = prefs.getBoolean("invert", false),
             gridOnRight = prefs.getBoolean("grid_right", false),
+            showIncorrectWords = prefs.getBoolean("show_incorrect", true),
             timedGame = prefs.getBoolean("timed_game", true),
         )
     }
@@ -66,6 +69,7 @@ class SettingsStore(context: Context) {
     fun setSounds(on: Boolean) = edit { putBoolean("sounds", on) }
     fun setGridAtBottom(on: Boolean) = edit { putBoolean("invert", on) }
     fun setGridOnRight(on: Boolean) = edit { putBoolean("grid_right", on) }
+    fun setShowIncorrectWords(on: Boolean) = edit { putBoolean("show_incorrect", on) }
     fun setTimedGame(on: Boolean) = edit { putBoolean("timed_game", on) }
 
     /** Version code last run, used to show the changelog once after an update. */
