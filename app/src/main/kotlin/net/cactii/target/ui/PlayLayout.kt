@@ -323,8 +323,8 @@ private fun Gauge(
         }
         wasReached = reached
     }
-    val arcColor = if (reached) colors.good else MaterialTheme.colorScheme.primary
-    val track = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f)
+    val arcColor = if (reached) colors.good else colors.gaugeActive
+    val track = colors.gaugeTrack
     Column(
         modifier.semantics {
             contentDescription = "${target.label}: ${target.words} words" + if (reached) ", reached" else ""
@@ -367,7 +367,7 @@ private fun Gauge(
                 ) {
                     Text(
                         "${target.words}",
-                        color = if (colors.dark) Color(0xFF10210F) else Color.White,
+                        color = colors.onGood,
                         fontSize = if (target.words >= 100) 8.sp else 10.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -417,7 +417,7 @@ private fun WordStrip(game: GameState, showIncorrect: Boolean, onClick: () -> Un
             ) {
                 Text(
                     "${game.correctCount}",
-                    color = if (colors.dark) Color(0xFF10210F) else Color.White,
+                    color = colors.onGood,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.semantics { contentDescription = "${game.correctCount} words found" },
@@ -699,7 +699,7 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = if (bannerBad) LocalGameColors.current.bad else LocalGameColors.current.good,
-                    contentColor = if (LocalGameColors.current.dark) Color(0xFF10210F) else Color.White,
+                    contentColor = if (bannerBad) LocalGameColors.current.onBad else LocalGameColors.current.onGood,
                     shadowElevation = 8.dp,
                 ) {
                     Text(
@@ -722,21 +722,19 @@ private class Particle(
     val angle: Float, val speed: Float, val spin: Float, val color: Color, val w: Float, val h: Float,
 )
 
-private val CONFETTI = listOf(
-    Color(0xFFE53935), Color(0xFFFDD835), Color(0xFF43A047), Color(0xFF1E88E5), Color(0xFF8E24AA), Color(0xFFFB8C00),
-)
 
 /** A short burst of confetti from [burst]'s origin, falling under gravity. */
 @Composable
 private fun Confetti(burst: Burst, onDone: () -> Unit) {
-    val particles = remember(burst.id) {
+    val palette = LocalGameColors.current.confetti
+    val particles = remember(burst.id, palette) {
         val r = Random(burst.id)
         List(if (burst.big) 90 else 45) {
             Particle(
                 angle = (-Math.PI / 2 + (r.nextFloat() - 0.5f) * Math.PI * 1.4).toFloat(),
                 speed = 500f + r.nextFloat() * (if (burst.big) 1100f else 700f),
                 spin = (r.nextFloat() - 0.5f) * 1080f,
-                color = CONFETTI[r.nextInt(CONFETTI.size)],
+                color = palette[r.nextInt(palette.size)],
                 w = 5f + r.nextFloat() * 5f, // dp
                 h = 3f + r.nextFloat() * 3f,
             )

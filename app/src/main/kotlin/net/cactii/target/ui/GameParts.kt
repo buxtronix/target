@@ -49,7 +49,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -121,7 +120,11 @@ fun LetterGrid(
                                 letter,
                                 fontSize = fontSize,
                                 fontWeight = FontWeight.Bold,
-                                color = if (centre && !picked) colors.onCentreCell else colors.letter,
+                                color = when {
+                                    centre && picked -> colors.onSelectedCentreCell
+                                    centre -> colors.onCentreCell
+                                    else -> colors.letter
+                                },
                             )
                         }
                     }
@@ -136,13 +139,15 @@ fun LetterGrid(
 fun TimerBar(game: GameState, modifier: Modifier = Modifier) {
     val fraction = if (game.totalMs > 0) game.remainingMs.toFloat() / game.totalMs else 0f
     val colors = LocalGameColors.current
-    val barColor = lerp(colors.bad, colors.good, fraction.coerceIn(0f, 1f))
+    // The theme's accent while there's time; its warning colour for the last quarter.
+    val lowTime = fraction < 0.25f
+    val barColor by animateColorAsState(if (lowTime) colors.bad else colors.gaugeActive, label = "timer")
     val seconds = (game.remainingMs + 999) / 1000
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         LinearProgressIndicator(
             progress = { fraction },
             color = barColor,
-            trackColor = barColor.copy(alpha = 0.2f),
+            trackColor = colors.gaugeTrack,
             modifier = Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)),
             drawStopIndicator = {},
         )
@@ -151,6 +156,7 @@ fun TimerBar(game: GameState, modifier: Modifier = Modifier) {
             "%d:%02d".format(seconds / 60, seconds % 60),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
+            color = if (lowTime) colors.bad else Color.Unspecified,
             modifier = Modifier.semantics { contentDescription = "$seconds seconds left" },
         )
     }

@@ -8,8 +8,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import net.cactii.target.game.Spelling
 
 enum class ThemeMode(val prefValue: String, val label: String) {
+    /** Newspaper when the phone is in light mode, Dark when it's in dark mode. */
     SYSTEM("system", "System default"),
-    LIGHT("light", "Light"),
+    // "light" was the paper look before the clean light theme existed, so it stays Newspaper.
+    NEWSPAPER("light", "Newspaper"),
+    LIGHT("clean", "Light"),
     DARK("dark", "Dark");
 
     companion object {
