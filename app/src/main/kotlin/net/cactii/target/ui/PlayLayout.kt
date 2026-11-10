@@ -49,6 +49,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -144,6 +146,14 @@ fun PlayLayout(
     val click = { sound(); haptics.tap() }
     var showWords by remember { mutableStateOf(false) }
 
+    // Only animate submissions made while this screen is showing. Leaving for
+    // Options or a definition and coming back recreates the screen, and the
+    // last result must not play again.
+    var lastAnimated by rememberSaveable { mutableLongStateOf(state.flash?.id ?: 0L) }
+    val alreadyAnimated = remember { lastAnimated }
+    val flash = state.flash?.takeIf { it.id > alreadyAnimated }
+    LaunchedEffect(flash?.id) { flash?.let { lastAnimated = it.id } }
+
     // The gauges lag behind the real count while a word is flying into them.
     var shownCount by remember(game.puzzle) { mutableIntStateOf(game.correctCount) }
     LaunchedEffect(game.correctCount) {
@@ -151,8 +161,8 @@ fun PlayLayout(
         shownCount = game.correctCount
     }
     // Buzz for each submission; a bigger one when a goal is reached, as the word lands.
-    LaunchedEffect(state.flash?.id) {
-        val f = state.flash ?: return@LaunchedEffect
+    LaunchedEffect(flash?.id) {
+        val f = flash ?: return@LaunchedEffect
         if (f.kind == Flash.Kind.GOOD) haptics.confirm() else haptics.reject()
         if (f.reachedGoal != null || f.nineLetter) {
             delay(LAND_MS.toLong())
@@ -165,7 +175,7 @@ fun PlayLayout(
     var wasFinished by remember(game.puzzle) { mutableStateOf(game.finished) }
     LaunchedEffect(game.finished) {
         if (game.finished && !wasFinished && !game.complete) {
-            if (state.flash?.timeUp == true) delay(2_200)
+            if (flash?.timeUp == true) delay(2_200)
             showWords = true
         }
         wasFinished = game.finished
@@ -176,7 +186,7 @@ fun PlayLayout(
         WordStrip(game, settings.showIncorrectWords, onClick = { showWords = true }, modifier = m)
     }
     val wordLine: @Composable (Modifier) -> Unit = { m ->
-        CurrentWordLine(state.currentWord, state.flash, if (state.playing) "" else restingText, anchors, m)
+        CurrentWordLine(state.currentWord, flash, if (state.playing) "" else restingText, anchors, m)
     }
     val timer: @Composable (Modifier) -> Unit = { m ->
         if (game.timed && !game.finished) TimerBar(game, m) else Spacer(m.height(0.dp))
@@ -257,7 +267,7 @@ fun PlayLayout(
         }
 
         // Animations drawn over the whole game.
-        Effects(state.flash, targets, game.correctCount, anchors)
+        Effects(flash, targets, game.correctCount, anchors)
     }
 
     if (showWords) {
