@@ -236,7 +236,7 @@ fun PlayLayout(
                 // screen allows while leaving room for the word line, timer and buttons.
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val below = 76.dp + 8.dp + (if (game.timed && !game.finished) 44.dp else 0.dp) + 16.dp + 72.dp
-                    val gridSize = minOf(maxWidth, maxHeight - below).coerceAtLeast(120.dp)
+                    val gridSize = minOf(maxWidth * 0.75f, maxHeight - below).coerceAtLeast(120.dp)
                     Column(
                         Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.Bottom,
@@ -345,6 +345,24 @@ private fun Gauge(
             }
             if (reached) {
                 Icon(Icons.Default.Check, contentDescription = null, tint = colors.good, modifier = Modifier.size(32.dp))
+                // The goal's count stays visible in a small badge at 12 o'clock on the ring.
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .offset(y = (-8).dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(colors.good),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "${target.words}",
+                        color = if (colors.dark) Color(0xFF10210F) else Color.White,
+                        fontSize = if (target.words >= 100) 8.sp else 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
             } else {
                 Text(
                     // The active goal shows progress, e.g. "12/32".
