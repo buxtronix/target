@@ -290,7 +290,7 @@ private fun ScrollingText(sections: List<Pair<String, String>>) {
     }
 }
 
-/** Confirms starting a newspaper puzzle again; the timed setting applies to the fresh start. */
+/** Confirms starting a newspaper or daily puzzle again. A newspaper puzzle uses the current timed setting. */
 @Composable
 fun RestartDialog(game: GameState, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val found = game.playerWords.size
@@ -299,8 +299,11 @@ fun RestartDialog(game: GameState, onConfirm: () -> Unit, onDismiss: () -> Unit)
         title = { Text("Restart this puzzle?") },
         text = {
             Text(
-                (if (found > 0) "The $found word${if (found == 1) "" else "s"} entered so far will be cleared. " else "") +
-                    "It starts again using the current timed game setting.",
+                listOfNotNull(
+                    "The $found word${if (found == 1) "" else "s"} entered so far will be cleared.".takeIf { found > 0 },
+                    // Daily puzzles are never timed.
+                    "It starts again using the current timed game setting.".takeIf { game.puzzle.source == null },
+                ).joinToString(" ").ifEmpty { "It starts again from the beginning." },
             )
         },
         confirmButton = { TextButton(onConfirm) { Text("Restart") } },

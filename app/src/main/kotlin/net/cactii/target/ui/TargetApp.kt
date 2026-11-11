@@ -104,7 +104,7 @@ fun TargetApp(vm: GameViewModel) {
                 onRefreshDaily = { vm.refreshDaily(); vm.refreshTargetDaily() },
                 onTimed = vm.settings::setTimedGame,
                 onStart = { d, timed -> vm.newGame(d, timed); nav.popBackStack(Routes.GAME, inclusive = false) },
-                onPlayDaily = { id, timed -> vm.playTargetDaily(id, timed); nav.popBackStack(Routes.GAME, inclusive = false) },
+                onPlayDaily = { id -> vm.playTargetDaily(id); nav.popBackStack(Routes.GAME, inclusive = false) },
                 onOpenDaily = { nav.navigate(Routes.DAILY) },
                 onOpenSmh = { nav.navigate(Routes.SMH) },
                 onBack = { nav.back() },
@@ -129,13 +129,11 @@ fun TargetApp(vm: GameViewModel) {
         composable(Routes.DAILY) {
             val days by vm.targetDaily.collectAsStateWithLifecycle()
             TargetDailyScreen(
-                timed = settings.timedGame,
                 days = days,
                 currentSource = state.game?.puzzle?.source,
                 onRefresh = vm::refreshTargetDaily,
-                onTimed = vm.settings::setTimedGame,
-                onPlay = { id, timed -> vm.playTargetDaily(id, timed); nav.popBackStack(Routes.GAME, inclusive = false) },
-                onRestart = { id, timed -> vm.restartTargetDaily(id, timed); nav.popBackStack(Routes.GAME, inclusive = false) },
+                onPlay = { id -> vm.playTargetDaily(id); nav.popBackStack(Routes.GAME, inclusive = false) },
+                onRestart = { id -> vm.restartTargetDaily(id); nav.popBackStack(Routes.GAME, inclusive = false) },
                 onBack = { nav.back() },
             )
         }

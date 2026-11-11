@@ -107,7 +107,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            val saved = withContext(saveDispatcher) { saves.loadCurrent() }
+            val saved = withContext(saveDispatcher) { saves.loadCurrent() }?.let(::untimedIfDaily)
             _state.update { it.copy(loading = false, game = saved) }
             updateTimer()
         }
@@ -202,16 +202,19 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Plays a daily puzzle: resumes it if already started, otherwise builds it from the pool. */
-    fun playTargetDaily(id: DailyId, timed: Boolean) {
+    /** Daily puzzles are never timed; games saved by earlier test builds may be. */
+    private fun untimedIfDaily(game: GameState): GameState =
+        if (game.timed && DailyId.parse(game.puzzle.source) != null) game.copy(timed = false, totalMs = 0, remainingMs = 0) else game
+
+    /** Plays a daily puzzle (always untimed): resumes it if already started, otherwise builds it from the pool. */
+    fun playTargetDaily(id: DailyId) {
         if (_state.value.game?.puzzle?.source == id.source) return
-        settings.setTimedGame(timed)
         _state.update { it.copy(loading = true, selection = emptyList(), flash = null) }
         viewModelScope.launch {
-            val stored = withContext(saveDispatcher) { targetDailyStore.load(id.key) }
+            val stored = withContext(saveDispatcher) { targetDailyStore.load(id.key) }?.let(::untimedIfDaily)
             val game = stored ?: GameState.start(
                 withContext(Dispatchers.Default) { DailyPuzzles.puzzle(id, pools, dictionary()) },
-                timed,
+                timed = false,
             )
             _state.update { it.copy(loading = false, game = game) }
             save()
@@ -220,14 +223,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Starts a daily puzzle again from scratch, with the current timed-game choice. */
-    fun restartTargetDaily(id: DailyId, timed: Boolean) {
-        settings.setTimedGame(timed)
+    /** Starts a daily puzzle again from scratch (untimed). */
+    fun restartTargetDaily(id: DailyId) {
         viewModelScope.launch {
             val current = _state.value.game?.takeIf { it.puzzle.source == id.source }
             val puzzle = (current ?: withContext(saveDispatcher) { targetDailyStore.load(id.key) })?.puzzle
                 ?: withContext(Dispatchers.Default) { DailyPuzzles.puzzle(id, pools, dictionary()) }
-            _state.update { it.copy(game = GameState.start(puzzle, timed), selection = emptyList(), flash = null) }
+            _state.update { it.copy(game = GameState.start(puzzle, timed = false), selection = emptyList(), flash = null) }
             save()
             updateTimer()
             refreshTargetDaily()
@@ -237,7 +239,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Restarts the current newspaper or daily puzzle (from the game screen's menu). */
     fun restartCurrent(timed: Boolean) {
         val puzzle = _state.value.game?.puzzle ?: return
-        DailyId.parse(puzzle.source)?.let { return restartTargetDaily(it, timed) }
+        DailyId.parse(puzzle.source)?.let { return restartTargetDaily(it) }
         puzzle.date?.let { restartDaily(it, timed) }
     }
 

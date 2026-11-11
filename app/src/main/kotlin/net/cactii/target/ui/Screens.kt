@@ -135,24 +135,28 @@ fun progressText(game: GameState?): String = when {
 @Composable
 private fun cardColors() = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
 
-/** The timed-game switch, shared by the new game and SMH screens. */
+/** The timed-game switch on its own card, for the SMH screen. */
 @Composable
 private fun TimedCard(timed: Boolean, onTimed: (Boolean) -> Unit) {
-    Card(colors = cardColors()) {
-        Row(
-            Modifier.fillMaxWidth().toggleable(timed, role = Role.Switch, onValueChange = onTimed).padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Timed game", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Beat the clock. Each word found adds time.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(checked = timed, onCheckedChange = null)
+    Card(colors = cardColors()) { TimedSwitch(timed, onTimed, Modifier.padding(16.dp)) }
+}
+
+/** The timed-game switch. Daily puzzles are never timed, so it isn't offered for them. */
+@Composable
+private fun TimedSwitch(timed: Boolean, onTimed: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(timed, role = Role.Switch, onValueChange = onTimed).then(modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Timed game", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Beat the clock. Each word found adds time.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
+        Switch(checked = timed, onCheckedChange = null)
     }
 }
 
@@ -166,7 +170,7 @@ fun NewGameScreen(
     onRefreshDaily: () -> Unit,
     onTimed: (Boolean) -> Unit,
     onStart: (Difficulty, Boolean) -> Unit,
-    onPlayDaily: (DailyId, Boolean) -> Unit,
+    onPlayDaily: (DailyId) -> Unit,
     onOpenDaily: () -> Unit,
     onOpenSmh: () -> Unit,
     onBack: () -> Unit,
@@ -179,8 +183,6 @@ fun NewGameScreen(
 
     SubScreen("New game", onBack) { padding ->
         CenteredColumn(padding) {
-            TimedCard(settings.timedGame, onTimed)
-
             Card(colors = cardColors()) {
                 Column(Modifier.padding(vertical = 8.dp)) {
                     Text(
@@ -199,7 +201,7 @@ fun NewGameScreen(
                         DailyBand.entries.forEach { band ->
                             val id = day.id(band)
                             TargetDailyRow(band, day.games[band], current = id.source == currentSource, prominent = true) {
-                                onPlayDaily(id, settings.timedGame)
+                                onPlayDaily(id)
                             }
                         }
                     }
@@ -234,6 +236,7 @@ fun NewGameScreen(
                         )
                         TextButton(onClick = onOptions) { Text("Change") }
                     }
+                    TimedSwitch(settings.timedGame, onTimed)
                     Button(
                         onClick = { difficulty?.let { onStart(it, settings.timedGame) } },
                         enabled = difficulty != null,
@@ -355,13 +358,11 @@ private fun DailyRow(day: DailyDay, latest: Boolean, current: Boolean, onRestart
 /** The built-in daily puzzles: today's three and the past week's, with progress on each. */
 @Composable
 fun TargetDailyScreen(
-    timed: Boolean,
     days: List<TargetDailyDay>,
     currentSource: String?,
     onRefresh: () -> Unit,
-    onTimed: (Boolean) -> Unit,
-    onPlay: (DailyId, Boolean) -> Unit,
-    onRestart: (DailyId, Boolean) -> Unit,
+    onPlay: (DailyId) -> Unit,
+    onRestart: (DailyId) -> Unit,
     onBack: () -> Unit,
 ) {
     LaunchedEffect(Unit) { onRefresh() }
@@ -370,11 +371,10 @@ fun TargetDailyScreen(
         CenteredColumn(padding) {
             Text(
                 "Three new puzzles every day at midnight, one for each word count, the same for everyone. " +
-                    "Answers follow your spelling setting.",
+                    "No timer. Answers follow your spelling setting.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TimedCard(timed, onTimed)
             if (days.isEmpty()) CircularProgressIndicator(Modifier.size(24.dp))
             days.forEachIndexed { i, day ->
                 Card(colors = cardColors()) {
@@ -390,7 +390,7 @@ fun TargetDailyScreen(
                             TargetDailyRow(
                                 band, game, current = id.source == currentSource, prominent = i == 0,
                                 onRestart = game?.let { g -> { restart = id to g } },
-                            ) { onPlay(id, timed) }
+                            ) { onPlay(id) }
                         }
                     }
                 }
@@ -400,7 +400,7 @@ fun TargetDailyScreen(
     restart?.let { (id, game) ->
         RestartDialog(
             game,
-            onConfirm = { restart = null; onRestart(id, timed) },
+            onConfirm = { restart = null; onRestart(id) },
             onDismiss = { restart = null },
         )
     }
