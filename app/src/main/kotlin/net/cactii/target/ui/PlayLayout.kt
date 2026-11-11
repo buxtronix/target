@@ -14,7 +14,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -96,7 +95,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.cactii.target.Flash
 import net.cactii.target.GameUiState
-import net.cactii.target.data.LengthStyle
 import net.cactii.target.data.Settings
 import net.cactii.target.game.GameState
 import net.cactii.target.game.Target
@@ -191,7 +189,7 @@ fun PlayLayout(
     val words: @Composable (Modifier) -> Unit = { m ->
         WordArea(game, settings.showIncorrectWords, onClick = { showWords = true }, modifier = m)
     }
-    val lengths: @Composable (Modifier) -> Unit = { m -> LengthHints(game, settings.lengthStyle, m) }
+    val lengths: @Composable (Modifier) -> Unit = { m -> LengthHints(game, m) }
     val wordLine: @Composable (Modifier) -> Unit = { m ->
         // A quiet hint as soon as the letters spell a word already in the list.
         val word = state.currentWord
@@ -565,63 +563,17 @@ private fun MoreChip(more: Int) {
     )
 }
 
-/** For each word length: how many of the puzzle's words are still to find. */
+/** For each word length: the length above a thin bar that fills as its words are found. */
 @Composable
-private fun LengthHints(game: GameState, style: LengthStyle, modifier: Modifier) {
+private fun LengthHints(game: GameState, modifier: Modifier) {
     val totals = remember(game.puzzle) { game.puzzle.answers.groupingBy { it.length }.eachCount().toSortedMap() }
     val found = game.playerWords.filter(game::isCorrect).groupingBy { it.length }.eachCount()
     val counts = totals.map { (length, total) -> Triple(length, found[length] ?: 0, total) }
-    when (style) {
-        LengthStyle.TILES -> LengthTiles(counts, modifier)
-        LengthStyle.BARS -> LengthBars(counts, modifier)
-    }
+    LengthBars(counts, modifier)
 }
 
 private fun lengthDescription(length: Int, found: Int, total: Int) =
     "$length-letter words: ${total - found} left, $found of $total found"
-
-/** "Left [4] 6 [5] 10 ...": a small letter tile for each length and how many are left; a tick once done. */
-@Composable
-private fun LengthTiles(counts: List<Triple<Int, Int, Int>>, modifier: Modifier) {
-    val colors = LocalGameColors.current
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        modifier.height(LENGTH_ROW_HEIGHT),
-        horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("Left", style = MaterialTheme.typography.labelMedium, color = muted)
-        counts.forEach { (length, found, total) ->
-            val left = total - found
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                modifier = Modifier.semantics(mergeDescendants = true) {
-                    contentDescription = lengthDescription(length, found, total)
-                },
-            ) {
-                Box(
-                    Modifier
-                        .size(20.dp)
-                        .border(1.5.dp, if (left == 0) colors.good else muted.copy(alpha = 0.7f), RoundedCornerShape(3.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "$length",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (left == 0) colors.good else muted,
-                    )
-                }
-                if (left == 0) {
-                    Icon(Icons.Default.Check, contentDescription = null, tint = colors.good, modifier = Modifier.size(16.dp))
-                } else {
-                    Text("$left", style = MaterialTheme.typography.labelLarge, color = muted)
-                }
-            }
-        }
-    }
-}
 
 /** The length above a thin bar that fills as its words are found. */
 @Composable

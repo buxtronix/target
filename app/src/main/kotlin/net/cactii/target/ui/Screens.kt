@@ -75,7 +75,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import net.cactii.target.DailyDay
 import net.cactii.target.data.DefinitionResult
-import net.cactii.target.data.LengthStyle
 import net.cactii.target.data.DictClient
 import net.cactii.target.data.SavedSlot
 import net.cactii.target.data.Settings
@@ -425,14 +424,12 @@ fun OptionsScreen(
     onSounds: (Boolean) -> Unit,
     onHaptics: (Boolean) -> Unit,
     onLengthHints: (Boolean) -> Unit,
-    onLengthStyle: (LengthStyle) -> Unit,
     onGridOnRight: (Boolean) -> Unit,
     onShowIncorrect: (Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
     var pickTheme by remember { mutableStateOf(false) }
     var pickSpelling by remember { mutableStateOf(false) }
-    var pickLengthStyle by remember { mutableStateOf(false) }
     val itemColors = ListItemDefaults.colors(containerColor = Color.Transparent)
     SubScreen("Options", onBack) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
@@ -454,15 +451,6 @@ fun OptionsScreen(
                 SwitchItem("Sounds", "Click when tapping letters and buttons", settings.sounds, onSounds)
                 SwitchItem("Vibration", "Buzz for letters, words and goals", settings.haptics, onHaptics)
                 SwitchItem("Words by length", "Show how many words of each length there are to find", settings.lengthHints, onLengthHints)
-                if (settings.lengthHints) {
-                    // Temporary, for comparing the two styles.
-                    ListItem(
-                        headlineContent = { Text("Word length style") },
-                        supportingContent = { Text(settings.lengthStyle.label) },
-                        colors = itemColors,
-                        modifier = Modifier.clickable(onClickLabel = "Choose word length style") { pickLengthStyle = true },
-                    )
-                }
                 SwitchItem("Show incorrect words", "Keep words that aren't in the list, crossed out", settings.showIncorrectWords, onShowIncorrect)
                 SwitchItem("Grid on the right", "In landscape, put the grid to the right of your words", settings.gridOnRight, onGridOnRight)
             }
@@ -470,9 +458,6 @@ fun OptionsScreen(
     }
     if (pickTheme) {
         ChoiceDialog("Theme", ThemeMode.entries, settings.theme, { it.label }, onTheme) { pickTheme = false }
-    }
-    if (pickLengthStyle) {
-        ChoiceDialog("Word length style", LengthStyle.entries, settings.lengthStyle, { it.label }, onLengthStyle) { pickLengthStyle = false }
     }
     if (pickSpelling) {
         ChoiceDialog("Spelling", Spelling.entries, settings.spelling, { it.label }, onSpelling) { pickSpelling = false }
