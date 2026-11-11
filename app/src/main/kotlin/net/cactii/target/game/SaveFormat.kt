@@ -11,9 +11,10 @@ package net.cactii.target.game
  *     <valid word>...
  *     @@PLAYERWORDS@@
  *     <player word>...
- *     [@@META@@                  (2.0+, newspaper puzzles only)
+ *     [@@META@@                  (2.0+, newspaper and daily puzzles only)
  *      targets=Average:16,Good:20,...
- *      date=yyyy-MM-dd]
+ *      date=yyyy-MM-dd
+ *      source=daily:medium:72]
  *
  * Untimed games store zero for both times. A timed game keeps its total even
  * once finished, so it can still say whether time ran out.
@@ -32,10 +33,11 @@ object SaveFormat {
         appendLine(PLAYER_WORDS_MARKER)
         state.playerWords.forEach(::appendLine)
         val p = state.puzzle
-        if (p.customTargets != null || p.date != null) {
+        if (p.customTargets != null || p.date != null || p.source != null) {
             appendLine(META_MARKER)
             p.customTargets?.let { t -> appendLine("targets=" + t.joinToString(",") { "${it.label}:${it.words}" }) }
             p.date?.let { appendLine("date=$it") }
+            p.source?.let { appendLine("source=$it") }
         }
     }
 
@@ -65,7 +67,11 @@ object SaveFormat {
         // Untimed games store a zero total; a timed game that ran out keeps its total.
         val timed = totalTenths > 0
         return GameState(
-            puzzle = Puzzle(word, letters, validWords, parseTargets(metaLines), metaValue(metaLines, "date")),
+            puzzle = Puzzle(
+                word, letters, validWords, parseTargets(metaLines),
+                date = metaValue(metaLines, "date"),
+                source = metaValue(metaLines, "source"),
+            ),
             playerWords = playerWords.distinct(),
             finished = !active,
             timed = timed,

@@ -59,6 +59,14 @@ class SaveFormatTest {
         assertFalse("@@META@@" in SaveFormat.encode(GameState(puzzle.copy(customTargets = null, date = null))))
     }
 
+    @Test fun roundTripsDailyPuzzles() {
+        val puzzle = Puzzle("MOMENTOUS", "MNETSOUOM", listOf("MESON", "MOONSET"), source = "daily:medium:72")
+        val game = GameState(puzzle, listOf("MESON"), timed = true, totalMs = 8_000, remainingMs = 5_000)
+        val text = SaveFormat.encode(game)
+        assertTrue(text.endsWith("@@META@@\nsource=daily:medium:72\n"))
+        assertEquals(game, SaveFormat.decode(text))
+    }
+
     @Test fun rejectsBrokenSaves() {
         assertNull(SaveFormat.decode(""))
         assertNull(SaveFormat.decode("active\n0\n0\nSHORT\nWORD\nX\n"))

@@ -13,7 +13,8 @@ data class Target(val label: String, val words: Int)
  * second nine-letter word).
  *
  * Newspaper puzzles carry their own [customTargets] and the [date] they were
- * published (yyyy-MM-dd); random puzzles have neither.
+ * published (yyyy-MM-dd). Built-in daily puzzles carry their [source] (see
+ * [DailyId]). Random puzzles have none of these.
  */
 data class Puzzle(
     val word: String,
@@ -21,6 +22,7 @@ data class Puzzle(
     val validWords: List<String>,
     val customTargets: List<Target>? = null,
     val date: String? = null,
+    val source: String? = null,
 ) {
     init {
         require(word.length == 9 && letters.length == 9) { "Puzzle needs nine letters" }

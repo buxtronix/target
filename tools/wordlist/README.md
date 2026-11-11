@@ -160,3 +160,22 @@ in all copies and in supporting documentation. The notice is in
 [`COPYRIGHT-ESDB.txt`](COPYRIGHT-ESDB.txt) and in the app's Help dialog
 ("Word list"). Only the base ESDB notice applies, because the build uses no
 Australian (`D`/`AU`) data and nothing above size 80 (UKACD).
+
+## Daily puzzle pools
+
+`build_daily_pool.py` writes the frozen word pools for the built-in daily
+puzzles (`daily_v1_easy`, `_medium`, `_hard` in `res/raw`), one
+`WORD:centreIndex` per line. It reads the committed word lists above, not
+ESDB. Each word is a shared British/American nine-letter word whose centre
+letter gives a count within its band (10–30, 31–75, 76–250) in both
+spellings, and each word is in only one pool.
+
+The app shuffles each pool with a fixed seed (`game/DailyPuzzles.kt`), so
+**a pool must never change once released**. The script refuses to overwrite
+one. When the word lists change, run
+
+    tools/wordlist/build_daily_pool.py --version 1 --check
+
+to see how many entries have drifted out of their band. A few are harmless:
+answers always come from the player's installed word list. If many drift,
+write `--version 2` and have it take over from a later puzzle number.

@@ -25,11 +25,11 @@ class NineLetterRecord(val word: String, private val counts: IntArray) {
     fun countFor(index: Int) = counts[index]
 }
 
-/** The difficulty bands offered when starting a game. */
+/** The difficulty bands offered when starting a random game. */
 enum class Difficulty(val label: String, val range: IntRange) {
     EASY("1–30", 1..30),
-    MEDIUM("30–75", 30..75),
-    HARD("75+", 75..500),
+    MEDIUM("30–75", 31..75),
+    HARD("75+", 76..500),
 }
 
 class Dictionary(private val files: WordFiles, private val spelling: Spelling) {
@@ -93,7 +93,7 @@ class Dictionary(private val files: WordFiles, private val spelling: Spelling) {
      */
     fun randomPuzzle(difficulty: Difficulty, random: Random = Random): Puzzle {
         val words = nineLetterWords
-        var record = words.random(random)
+        var record = words.first()
         var centreIndex: Int? = null
         for (attempt in 0 until 200) {
             record = words.random(random)
