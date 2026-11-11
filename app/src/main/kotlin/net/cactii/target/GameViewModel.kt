@@ -189,8 +189,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val dates = PuzzleDates.recent(DailyPuzzles.today()).filter { DailyPuzzles.number(it) >= 1 }
             val days = withContext(saveDispatcher) {
-                val ids = dates.flatMap { d -> DailyBand.entries.map { DailyId(DailyPuzzles.number(d), it) } }
-                targetDailyStore.keepOnly(ids.map { it.key })
+                // Only delete days older than the list. If the clock went back, a
+                // "future" day may be the game in progress, so it's kept.
+                val oldest = dates.minOfOrNull(DailyPuzzles::number) ?: 1
+                targetDailyStore.deleteIf { name -> (name.substringBefore('-').toIntOrNull() ?: 0) < oldest }
                 dates.map { d ->
                     val n = DailyPuzzles.number(d)
                     TargetDailyDay(d, n, PuzzleDates.label(d), DailyBand.entries.associateWith { targetDailyStore.load(DailyId(n, it).key) })

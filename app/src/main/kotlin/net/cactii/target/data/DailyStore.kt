@@ -32,7 +32,10 @@ class DailyStore(filesDir: File, dirName: String) {
     }
 
     /** Deletes puzzles that are no longer offered. */
-    fun keepOnly(keys: Collection<String>) {
-        dir.listFiles()?.filter { it.name !in keys }?.forEach(File::delete)
+    fun keepOnly(keys: Collection<String>) = deleteIf { it !in keys }
+
+    /** Deletes the files whose names match [stale]. */
+    fun deleteIf(stale: (String) -> Boolean) {
+        dir.listFiles()?.filter { stale(it.name) }?.forEach(File::delete)
     }
 }
