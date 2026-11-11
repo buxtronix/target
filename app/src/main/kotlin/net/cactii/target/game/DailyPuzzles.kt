@@ -118,11 +118,11 @@ object DailyPuzzles {
     /** The puzzle for [id], with answers from [dictionary] (the player's own spelling). */
     fun puzzle(id: DailyId, pools: DailyPools, dictionary: Dictionary): Puzzle {
         val pick = pick(id, pools)
-        return Puzzle(pick.word, pick.letters, dictionary.answersFor(pick.word, pick.centre), source = id.source)
+        return dictionary.withBonus(Puzzle(pick.word, pick.letters, dictionary.answersFor(pick.word, pick.centre), source = id.source))
     }
 
     /**
-     * A line to share a result, e.g. "Target Daily #72: 25/34 ★ Very good",
+     * A line to share a result, e.g. "Target Daily #72: 25/34 ★ Very good · 2 bonus",
      * or null if [state] isn't a daily puzzle.
      */
     fun shareText(state: GameState): String? {
@@ -130,7 +130,8 @@ object DailyPuzzles {
         val score = "${state.correctCount}/${state.puzzle.answers.size}"
         val rating = state.rating?.let { " ★ ${it.label}" } ?: ""
         val nine = if (state.puzzle.word in state.playerWords) " · found the nine-letter word" else ""
-        return "Target Daily #${id.number}: $score$rating$nine"
+        val bonus = state.bonusFound.size.takeIf { it > 0 }?.let { " · $it bonus" } ?: ""
+        return "Target Daily #${id.number}: $score$rating$nine$bonus"
     }
 
     /** Fisher–Yates, from the last element down, j = [SplitMix64.nextInt] (i + 1). */

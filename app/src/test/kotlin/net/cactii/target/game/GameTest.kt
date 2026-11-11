@@ -110,4 +110,26 @@ class GameTest {
             assertEquals(puzzle.letters.toList().sorted(), s.letters.toList().sorted())
         }
     }
+
+    @Test fun bonusWordsAreAcceptedButNotCounted() {
+        // The centre letter is H.
+        val puzzle = Puzzle("NORTHWEST", "TSEWHONRT", listOf("NORTH", "WORTH"), bonusWords = setOf("THROWN", "NORTH"))
+        val start = GameState.start(puzzle, timed = true)
+        val (afterBonus, result) = start.submit("THROWN")
+        assertEquals(SubmitResult.Bonus(bonusFor("THROWN")), result)
+        assertEquals(0, afterBonus.correctCount)
+        assertEquals(listOf("THROWN"), afterBonus.bonusFound)
+        assertEquals(start.remainingMs + bonusFor("THROWN"), afterBonus.remainingMs)
+        assertEquals(SubmitResult.AlreadyHave, afterBonus.submit("THROWN").second)
+        // A word in both lists counts as a normal answer.
+        val (afterNorth, north) = afterBonus.submit("NORTH")
+        assertTrue(north is SubmitResult.Good)
+        assertEquals(1, afterNorth.correctCount)
+        assertEquals(listOf("THROWN"), afterNorth.bonusFound)
+        // Bonus words don't stand in the way of completing the puzzle.
+        val done = afterNorth.submit("WORTH").first.submit("NORTHWEST")
+        assertEquals(SubmitResult.Complete, done.second)
+        assertEquals(emptyList<String>(), done.first.missedBonus)
+        assertEquals(listOf("THROWN"), GameState.start(puzzle, false).copy(finished = true).missedBonus)
+    }
 }

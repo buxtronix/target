@@ -50,7 +50,8 @@ data class Flash(
     val timeUp: Boolean = false,
     val id: Long = SystemClock.uptimeMillis(),
 ) {
-    enum class Kind { GOOD, BAD, INFO }
+    /** GOOD counts towards the goals; BONUS is accepted but not counted. */
+    enum class Kind { GOOD, BONUS, BAD, INFO }
 }
 
 data class GameUiState(
@@ -104,7 +105,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            val saved = withContext(saveDispatcher) { saves.loadCurrent() }?.let(::untimedIfDaily)
+            val saved = withContext(saveDispatcher) { saves.loadCurrent() }?.let(::untimedIfDaily)?.let { withBonus(it) }
             _state.update { it.copy(loading = false, game = saved) }
             updateTimer()
         }
@@ -138,6 +139,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             is SubmitResult.Good -> Flash(
                 if (result.bonusMs > 0) "Good! +${result.bonusMs / 1000}s" else "Good!",
                 Flash.Kind.GOOD, word, reached, nine,
+            )
+            is SubmitResult.Bonus -> Flash(
+                if (result.bonusMs > 0) "Bonus word! +${result.bonusMs / 1000}s" else "Bonus word!",
+                Flash.Kind.BONUS, word,
             )
             SubmitResult.Unknown -> Flash("Not in the word list", Flash.Kind.BAD, word)
             SubmitResult.Complete -> Flash("Complete!", Flash.Kind.GOOD, word, reached, nine, complete = true)
@@ -209,7 +214,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.game?.puzzle?.source == id.source) return
         _state.update { it.copy(loading = true, selection = emptyList(), flash = null) }
         viewModelScope.launch {
-            val stored = withContext(saveDispatcher) { targetDailyStore.load(id.key) }?.let(::untimedIfDaily)
+            val stored = withContext(saveDispatcher) { targetDailyStore.load(id.key) }?.let(::untimedIfDaily)?.let { withBonus(it) }
             val game = stored ?: GameState.start(
                 withContext(Dispatchers.Default) { DailyPuzzles.puzzle(id, pools, dictionary()) },
                 timed = false,
@@ -225,7 +230,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun restartTargetDaily(id: DailyId) {
         viewModelScope.launch {
             val current = _state.value.game?.takeIf { it.puzzle.source == id.source }
-            val puzzle = (current ?: withContext(saveDispatcher) { targetDailyStore.load(id.key) })?.puzzle
+            val puzzle = current?.puzzle
+                ?: withContext(saveDispatcher) { targetDailyStore.load(id.key) }?.let { withBonus(it).puzzle }
                 ?: withContext(Dispatchers.Default) { DailyPuzzles.puzzle(id, pools, dictionary()) }
             _state.update { it.copy(game = GameState.start(puzzle, timed = false), selection = emptyList(), flash = null) }
             save()
@@ -261,9 +267,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         settings.setTimedGame(timed)
         _state.update { it.copy(loading = true, selection = emptyList(), flash = null) }
         viewModelScope.launch {
-            val stored = withContext(saveDispatcher) { dailyStore.load(date) }
+            val stored = withContext(saveDispatcher) { dailyStore.load(date) }?.let { withBonus(it) }
             val game = stored ?: when (val result = SmhClient.fetch(date)) {
-                is DailyFetch.Found -> GameState.start(result.puzzle, timed)
+                is DailyFetch.Found -> withBonus(GameState.start(result.puzzle, timed))
                 DailyFetch.NotPublished -> null.also { fail("There's no puzzle for ${PuzzleDates.label(date)}.") }
                 DailyFetch.Unreadable -> null.also { fail("Couldn't read the puzzle from smh.com.au. The site may have changed.") }
                 DailyFetch.NetworkError -> null.also { fail("Couldn't reach smh.com.au. Check your connection.") }
@@ -285,7 +291,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         settings.setTimedGame(timed)
         viewModelScope.launch {
             val current = _state.value.game?.takeIf { it.puzzle.date == date }
-            val puzzle = (current ?: withContext(saveDispatcher) { dailyStore.load(date) })?.puzzle ?: return@launch
+            val puzzle = current?.puzzle
+                ?: withContext(saveDispatcher) { dailyStore.load(date) }?.let { withBonus(it).puzzle }
+                ?: return@launch
             _state.update { it.copy(game = GameState.start(puzzle, timed), selection = emptyList(), flash = null) }
             save()
             updateTimer()
@@ -296,6 +304,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun fail(message: String) = _state.update { it.copy(loading = false, message = message) }
 
     fun messageShown() = _state.update { it.copy(message = null) }
+
+    /** Works out [game]'s bonus words, which aren't saved. */
+    private suspend fun withBonus(game: GameState): GameState =
+        withContext(Dispatchers.Default) { game.copy(puzzle = dictionary().withBonus(game.puzzle)) }
 
     private fun dictionary(): Dictionary {
         val spelling = settings.settings.value.spelling
@@ -368,7 +380,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Makes a saved game the current one. */
     suspend fun loadSlot(slot: SavedSlot) {
-        val game = withContext(saveDispatcher) { saves.takeSlot(slot) } ?: return
+        val game = withContext(saveDispatcher) { saves.takeSlot(slot) }?.let { withBonus(it) } ?: return
         _state.update { it.copy(game = game, selection = emptyList(), flash = null, loading = false) }
         save()
         updateTimer()

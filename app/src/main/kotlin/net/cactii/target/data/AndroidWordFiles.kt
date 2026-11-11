@@ -16,6 +16,9 @@ class AndroidWordFiles(context: Context) : WordFiles {
         // Listed explicitly (not looked up by name) so resource shrinking keeps them.
         val IDS = mapOf(
         "daily_v1" to R.raw.daily_v1,
+        "bonus_common" to R.raw.bonus_common,
+        "bonus_uk" to R.raw.bonus_uk,
+        "bonus_us" to R.raw.bonus_us,
         "nineletterwords_common" to R.raw.nineletterwords_common,
         "nineletterwords_uk" to R.raw.nineletterwords_uk,
         "nineletterwords_us" to R.raw.nineletterwords_us,

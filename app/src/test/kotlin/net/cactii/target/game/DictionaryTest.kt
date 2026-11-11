@@ -130,4 +130,17 @@ class DictionaryTest {
         assertTrue((us - uk).isNotEmpty())
         assertTrue((uk - us).isNotEmpty())
     }
+
+    @Test fun bonusWordsAreRarerWordsOnTheSameGrid() {
+        val dictionary = Dictionary(files, Spelling.BRITISH)
+        val puzzle = dictionary.randomPuzzle(Difficulty.MEDIUM, Random(3))
+        assertTrue(puzzle.bonusWords.isNotEmpty())
+        assertTrue("bonus words never overlap the counted answers", puzzle.bonusWords.none { it in puzzle.answers })
+        assertTrue(puzzle.bonusWords.all { it.length >= MIN_WORD_LENGTH && canMake(it, puzzle.letters, puzzle.centre) })
+        // A newspaper-style puzzle with a short list of its own: our other words become bonus words.
+        val own = Puzzle(puzzle.word, puzzle.letters, puzzle.validWords.take(3), customTargets = listOf(Target("Good", 2)))
+        val withBonus = dictionary.withBonus(own)
+        assertTrue(puzzle.validWords.drop(3).all { it in withBonus.bonusWords })
+        assertTrue(withBonus.bonusWords.none { it in own.answers })
+    }
 }

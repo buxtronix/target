@@ -5,6 +5,7 @@ Writes these files into app/src/main/res/raw/ (see tools/wordlist/README.md):
 
     words_common_a .. words_common_z   answers valid in British and American spelling
     words_uk, words_us                 answers valid in only one of them
+    bonus_common, bonus_uk, bonus_us   rarer words, accepted as bonus words but not counted
     nineletterwords_common/_uk/_us     the nine-letter words puzzles are built from
 
 Usage:
@@ -33,7 +34,10 @@ REPO_URL = "https://github.com/en-wl/wordlist.git"
 MIN_LENGTH, MAX_LENGTH = 4, 9
 
 # ESDB "size": 35 small ... 60 default speller ... 70 large ... 80 word-game words.
+# Words up to ANSWER_MAX_SIZE are accepted. Those above COUNTED_MAX_SIZE are
+# bonus words: accepted, but not counted towards the goals or word counts.
 ANSWER_MAX_SIZE = 70
+COUNTED_MAX_SIZE = 60
 # Variant levels: 0 normal, 1-3 equal/preferred alternatives, 4 common variant.
 ANSWER_MAX_VARIANT = 4
 
@@ -218,8 +222,12 @@ def main():
     rows = load_rows(db, read_word_file("allow-usage.txt"))
     log(f"Source {head}: {len(rows)} candidate rows")
 
-    answers = {d: select(rows, cfg, ANSWER_MAX_SIZE, ANSWER_MAX_VARIANT, excluded, included)
+    accepted = {d: select(rows, cfg, ANSWER_MAX_SIZE, ANSWER_MAX_VARIANT, excluded, included)
+                for d, cfg in DIALECTS.items()}
+    # Counted answers: the commoner words. The rest of the accepted words are bonus words.
+    answers = {d: select(rows, cfg, COUNTED_MAX_SIZE, ANSWER_MAX_VARIANT, excluded, included) & accepted[d]
                for d, cfg in DIALECTS.items()}
+    bonus = {d: accepted[d] - answers[d] for d in DIALECTS}
     nine = {d: {w for w in select(rows, cfg, NINE_MAX_SIZE, NINE_MAX_VARIANT, excluded, included) if len(w) == 9}
             for d, cfg in DIALECTS.items()}
     # A puzzle word must also be an answer word in its dialect.
@@ -228,6 +236,7 @@ def main():
     common = answers["uk"] & answers["us"]
     uk_only = answers["uk"] - common
     us_only = answers["us"] - common
+    bonus_common = bonus["uk"] & bonus["us"]
     nine_common = nine["uk"] & nine["us"]
     nine_uk = nine["uk"] - nine_common
     nine_us = nine["us"] - nine_common
@@ -237,6 +246,9 @@ def main():
         write_list(os.path.join(args.out, f"words_common_{letter}"), {w for w in common if w[0] == letter})
     write_list(os.path.join(args.out, "words_uk"), uk_only)
     write_list(os.path.join(args.out, "words_us"), us_only)
+    write_list(os.path.join(args.out, "bonus_common"), bonus_common)
+    write_list(os.path.join(args.out, "bonus_uk"), bonus["uk"] - bonus_common)
+    write_list(os.path.join(args.out, "bonus_us"), bonus["us"] - bonus_common)
     # Counts for shared nine-letter words are worked out with British spelling;
     # they only guide difficulty, and the game always computes the real answers.
     write_nine(os.path.join(args.out, "nineletterwords_common"), nine_common, answers["uk"])
@@ -244,6 +256,8 @@ def main():
     write_nine(os.path.join(args.out, "nineletterwords_us"), nine_us, answers["us"])
 
     log(f"answers: {len(common)} common, {len(uk_only)} British-only, {len(us_only)} American-only")
+    log(f"bonus: {len(bonus_common)} common, {len(bonus['uk'] - bonus_common)} British-only, "
+        f"{len(bonus['us'] - bonus_common)} American-only")
     log(f"nine-letter: {len(nine_common)} common, {len(nine_uk)} British-only, {len(nine_us)} American-only")
 
 

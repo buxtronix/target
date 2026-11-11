@@ -32,9 +32,10 @@ The formats are unchanged from the original game (see `game/Dictionary.kt`):
 |---|---|
 | `words_common_a` … `words_common_z` | Answers valid in both British and American spelling, by first letter, one UPPERCASE word per line, sorted |
 | `words_uk`, `words_us` | Answers valid in only one of them |
+| `bonus_common`, `bonus_uk`, `bonus_us` | Bonus words (see below): rarer words, accepted but not counted. Same split by spelling, not by letter |
 | `nineletterwords_common`, `_uk`, `_us` | Nine-letter puzzle words: 18-byte records of the word (9 ASCII bytes) and, for each letter, how many answers there are with that letter in the centre (unsigned byte, capped at 255) |
 
-The counts are exactly what the app's `Dictionary.answersFor` finds (a unit
+The counts include counted answers only (no bonus words), and are exactly what the app's `Dictionary.answersFor` finds (a unit
 test checks a sample). For shared nine-letter words they're counted with
 British spelling; the counts only steer the choice of difficulty, and the game
 always works out the real answers when a puzzle starts.
@@ -79,6 +80,20 @@ least one row passing all of these:
   ARSING, ARSEHOLE). Words in `exclude.txt` are also left out: slurs and
   crude slang that ESDB doesn't tag. Words with an ordinary meaning (cock,
   prick, dyke, bitch) stay.
+
+### Bonus words
+
+Answers are split by commonness. Words of size ≤ 60 (the default
+spell-checker list) are **counted**: they make up the goals, the word count
+and the missed-words list. Words of size 61–70 are **bonus words**: accepted
+and shown separately, but never counted, so players aren't marked down for
+missing words like HAECCEITY, SPHYGMIC or TRUNNION. With the pinned source:
+42,710 shared counted answers and 17,766 shared bonus words (British adds 851
+and 465, American 863 and 552). The calibration table below predates this
+split and counts both.
+
+The app also treats any word it accepts that isn't in a newspaper puzzle's
+own list as a bonus word there.
 
 ### Plurals
 
@@ -166,8 +181,8 @@ Australian (`D`/`AU`) data and nothing above size 80 (UKACD).
 `build_daily_pool.py` writes the frozen word pool for the built-in daily
 puzzle (`daily_v1` in `res/raw`), one `WORD:centreIndex` per line. It reads
 the committed word lists above, not ESDB. Each word is a shared
-British/American nine-letter word whose centre letter gives 20 to 40 answers
-in both spellings: 4,908 words, about 13 years of puzzles.
+British/American nine-letter word whose centre letter gives 20 to 40 counted
+answers in both spellings: 5,880 words, about 16 years of puzzles.
 
 The app shuffles the pool with a fixed seed (`game/DailyPuzzles.kt`), so
 **the pool must never change once released**. The script refuses to

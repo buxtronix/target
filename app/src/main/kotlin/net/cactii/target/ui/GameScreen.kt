@@ -212,6 +212,11 @@ fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit
                         "Each letter can only be used once, and each word must contain the centre letter. " +
                         "Every puzzle has at least one nine-letter word.\n\n" +
                         "No plurals ending in 's', no foreign words, no words with an initial capital, no hyphenated words.",
+                    "Bonus words" to "Rarer words are accepted as ★ bonus words. They don't count towards the goals or " +
+                        "the word count, so you're never marked down for missing them. Bonus words you didn't find are " +
+                        "listed at the end of the game.",
+                    "Daily puzzle" to "A new puzzle every day at midnight, the same for everyone, with about 20 to 40 " +
+                        "words to find and no timer. Share your result from the menu.",
                     "Playing" to "Tap letters in the grid to make a word, then Submit. The ⌫ button deletes a letter; " +
                         "hold it to clear the word.\n\n" +
                         "Tap a word in your list to look up its definition.\n\n" +
@@ -242,7 +247,8 @@ fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit
 private val CHANGES = listOf(
     "v2.0" to "Rebuilt for modern Android: new look, dark mode, landscape and tablet layouts, and a proper menu bar. " +
         "The SMH Target Time puzzle is back: play the latest one or any from the past week. " +
-        "New, larger word list that leaves out plurals properly.",
+        "New, larger word list that leaves out plurals properly. " +
+        "A daily puzzle, the same for everyone. Rarer words count as bonus words.",
     "v1.60" to "Updated for current Android versions. Shuffled grids are saved, definition lookups retry when a dictionary server is down.",
     "v1.59" to "Tablet issues fixed.",
     "v1.58" to "Layout improvements, restored menu access, grid shuffle.",

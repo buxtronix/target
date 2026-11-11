@@ -41,6 +41,7 @@ class Dictionary(private val files: WordFiles, private val spelling: Spelling) {
     }
 
     private val regionalWords = if (spelling == Spelling.AMERICAN) "words_us" else "words_uk"
+    private val regionalBonus = if (spelling == Spelling.AMERICAN) "bonus_us" else "bonus_uk"
 
     // Each record is the nine-letter word in ASCII, followed by nine bytes: for
     // each letter, the number of answers with that letter in the centre (capped at 255).
@@ -79,6 +80,27 @@ class Dictionary(private val files: WordFiles, private val spelling: Spelling) {
         return found.toList()
     }
 
+    /** Rarer words (not counted, but accepted as bonus words) that can be made from [word]'s letters around [centre]. */
+    fun bonusFor(word: String, centre: Char): List<String> {
+        val found = LinkedHashSet<String>()
+        readMatching("bonus_common", word, centre, found)
+        readMatching(regionalBonus, word, centre, found)
+        found.remove(word)
+        return found.toList()
+    }
+
+    /**
+     * [puzzle] with its bonus words: every word this dictionary accepts on its
+     * grid that isn't one of its counted answers. For a newspaper puzzle that
+     * includes words its own list leaves out.
+     */
+    fun withBonus(puzzle: Puzzle): Puzzle {
+        val word = puzzle.word
+        val centre = puzzle.centre
+        val all = answersFor(word, centre) + bonusFor(word, centre)
+        return puzzle.copy(bonusWords = all.toSet() - puzzle.answers)
+    }
+
     private fun readMatching(name: String, word: String, centre: Char, into: MutableSet<String>) {
         files.open(name).bufferedReader().useLines { lines ->
             lines.map(String::trim)
@@ -109,6 +131,6 @@ class Dictionary(private val files: WordFiles, private val spelling: Spelling) {
         val centre = word[index]
         val outer = (word.substring(0, index) + word.substring(index + 1)).toList().shuffled(random)
         val letters = (outer.take(4) + centre + outer.drop(4)).joinToString("")
-        return Puzzle(word, letters, answersFor(word, centre))
+        return withBonus(Puzzle(word, letters, answersFor(word, centre)))
     }
 }

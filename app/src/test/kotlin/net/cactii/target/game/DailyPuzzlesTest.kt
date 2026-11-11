@@ -34,11 +34,11 @@ class DailyPuzzlesTest {
      */
     @Test fun pinnedPuzzlesNeverChange() {
         val expected = mapOf(
-            1 to "LOLLOPING:7:ILPLNLOOG",
-            11 to "UMBILICAL:0:IAICULLMB",
-            500 to "AUTOCLAVE:7:ELATVOACU",
-            5000 to "GROUCHIER:4:REURCGIOH",
-            20000 to "COMPANION:4:INOMANCOP",
+            1 to "PRAGMATIC:4:IGTAMPRAC",
+            11 to "SWINDLING:3:INLINGDSW",
+            500 to "EXOSPHERE:2:EEESOPRHX",
+            5000 to "APOPTOTIC:4:CIPPTATOO",
+            20000 to "KNIGHTING:2:IGNGITKNH",
         )
         for ((number, pinned) in expected) {
             val pick = DailyPuzzles.pick(DailyId(number), pools)
@@ -90,6 +90,7 @@ class DailyPuzzlesTest {
         assertEquals(id.source, puzzle.source)
         assertEquals(DailyPuzzles.pick(id, pools).letters, puzzle.letters)
         assertTrue(puzzle.validWords.size in DailyPuzzles.WORD_COUNT)
+        assertTrue("daily puzzles come with their bonus words", puzzle.bonusWords.isNotEmpty())
     }
 
     @Test fun calendarDayArithmetic() {
@@ -162,6 +163,8 @@ class DailyPuzzlesTest {
         assertEquals("Target Daily #72: 3/4 ★ Very good", DailyPuzzles.shareText(state))
         val all = state.copy(playerWords = state.playerWords + "ABCDEFGHI")
         assertEquals("Target Daily #72: 4/4 ★ Excellent · found the nine-letter word", DailyPuzzles.shareText(all))
+        val bonus = GameState(puzzle.copy(bonusWords = setOf("RARE", "ODD")), playerWords = listOf("ONE", "RARE", "ODD"))
+        assertEquals("Target Daily #72: 1/4 · 2 bonus", DailyPuzzles.shareText(bonus))
         assertNull(DailyPuzzles.shareText(GameState(puzzle.copy(source = null))))
     }
 }

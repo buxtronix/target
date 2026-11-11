@@ -171,7 +171,7 @@ fun PlayLayout(
     // Buzz for each submission; a bigger one when a goal is reached, as the word lands.
     LaunchedEffect(flash?.id) {
         val f = flash ?: return@LaunchedEffect
-        if (f.kind == Flash.Kind.GOOD) haptics.confirm() else haptics.reject()
+        if (f.kind == Flash.Kind.GOOD || f.kind == Flash.Kind.BONUS) haptics.confirm() else haptics.reject()
         if (f.reachedGoal != null || f.nineLetter) {
             delay(LAND_MS.toLong())
             haptics.big()
@@ -434,7 +434,7 @@ private val LENGTH_ROW_HEIGHT = 30.dp
 @Composable
 private fun WordArea(game: GameState, showIncorrect: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val colors = LocalGameColors.current
-    val words = game.playerWords.asReversed().filter { showIncorrect || game.isCorrect(it) }
+    val words = game.playerWords.asReversed().filter { showIncorrect || game.isCorrect(it) || game.isBonus(it) }
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = colors.panel,
@@ -446,7 +446,7 @@ private fun WordArea(game: GameState, showIncorrect: Boolean, onClick: () -> Uni
             WordFlow(
                 count = game.correctCount,
                 words = words,
-                isCorrect = game::isCorrect,
+                kindOf = game::wordKind,
                 emptyText = if (game.finished) "See all words" else "Your words appear here",
             )
         }
@@ -455,7 +455,7 @@ private fun WordArea(game: GameState, showIncorrect: Boolean, onClick: () -> Uni
 
 /** Lays out the count, words and a "+N more" or expand marker in wrapping rows, within the height available. */
 @Composable
-private fun WordFlow(count: Int, words: List<String>, isCorrect: (String) -> Boolean, emptyText: String) {
+private fun WordFlow(count: Int, words: List<String>, kindOf: (String) -> WordKind, emptyText: String) {
     val colors = LocalGameColors.current
     SubcomposeLayout { constraints ->
         val maxWidth = constraints.maxWidth
@@ -476,7 +476,7 @@ private fun WordFlow(count: Int, words: List<String>, isCorrect: (String) -> Boo
             }.first().measure(loose))
         } else {
             words.mapIndexed { i, w ->
-                subcompose("w:$w") { WordChip(w, isCorrect(w), newest = i == 0) }.first().measure(loose)
+                subcompose("w:$w") { WordChip(w, kindOf(w), newest = i == 0) }.first().measure(loose)
             }
         }
         val expand = subcompose("expand") {
@@ -536,21 +536,27 @@ private fun CountBadge(count: Int) {
 }
 
 @Composable
-private fun WordChip(word: String, correct: Boolean, newest: Boolean) {
+private fun WordChip(word: String, kind: WordKind, newest: Boolean) {
     val colors = LocalGameColors.current
+    val accent = when (kind) {
+        WordKind.COUNTED -> colors.good
+        WordKind.BONUS -> colors.bonus
+        WordKind.WRONG -> colors.bad
+    }
     Text(
-        word,
+        if (kind == WordKind.BONUS) "★$word" else word,
         fontFamily = Handwriting,
         fontSize = 20.sp,
         maxLines = 1,
         softWrap = false,
         fontWeight = if (newest) FontWeight.Bold else null,
-        color = if (correct) MaterialTheme.colorScheme.onSurface else colors.bad,
-        textDecoration = if (correct) null else TextDecoration.LineThrough,
-        modifier = if (newest) Modifier
+        color = if (kind == WordKind.COUNTED) MaterialTheme.colorScheme.onSurface else accent,
+        textDecoration = if (kind == WordKind.WRONG) TextDecoration.LineThrough else null,
+        modifier = (if (newest) Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background((if (correct) colors.good else colors.bad).copy(alpha = 0.18f))
-            .padding(horizontal = 6.dp) else Modifier.padding(horizontal = 2.dp),
+            .background(accent.copy(alpha = 0.18f))
+            .padding(horizontal = 6.dp) else Modifier.padding(horizontal = 2.dp))
+            .semantics { if (kind == WordKind.BONUS) contentDescription = "$word, bonus word" },
     )
 }
 
@@ -635,7 +641,7 @@ private fun WordsSheet(game: GameState, showIncorrect: Boolean, onDismiss: () ->
                 Text("Share result")
             }
         }
-        val shown = if (showIncorrect) game else game.copy(playerWords = game.playerWords.filter(game::isCorrect))
+        val shown = if (showIncorrect) game else game.copy(playerWords = game.playerWords.filter { game.isCorrect(it) || game.isBonus(it) })
         WordList(shown, onWordClick, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp))
     }
 }
@@ -659,7 +665,7 @@ private fun CurrentWordLine(
     LaunchedEffect(flash?.id) {
         val f = flash ?: return@LaunchedEffect
         message = f
-        if (f.kind != Flash.Kind.GOOD) {
+        if (f.kind == Flash.Kind.BAD || f.kind == Flash.Kind.INFO) {
             rejected = f.word
             launch {
                 shake.animateTo(0f, keyframes {
@@ -711,6 +717,7 @@ private fun CurrentWordLine(
                     style = MaterialTheme.typography.titleSmall,
                     color = when (m?.kind) {
                         Flash.Kind.GOOD -> colors.good
+                        Flash.Kind.BONUS -> colors.bonus
                         Flash.Kind.BAD -> colors.bad
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     },
@@ -833,17 +840,27 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
 
         // Celebrations: reaching a goal, the nine-letter word, or completing the puzzle.
         var banner by remember { mutableStateOf<Pair<String, Long>?>(null) }
-        var bannerBad by remember { mutableStateOf(false) }
+        var bannerKind by remember { mutableStateOf(Flash.Kind.GOOD) }
         // Keeps the text while the banner fades out.
         var bannerText by remember { mutableStateOf("") }
         var burst by remember { mutableStateOf<Burst?>(null) }
         LaunchedEffect(flash?.id) {
             val f = flash ?: return@LaunchedEffect
             if (f.timeUp) {
-                bannerBad = true
+                bannerKind = Flash.Kind.BAD
                 bannerText = "Time's up!"
                 banner = bannerText to f.id
                 delay(2_000)
+                if (banner?.second == f.id) banner = null
+                return@LaunchedEffect
+            }
+            if (f.kind == Flash.Kind.BONUS) {
+                // A bonus word doesn't fly to a goal: it shows in gold where it was made.
+                bannerKind = Flash.Kind.BONUS
+                bannerText = "★ ${f.word} ★"
+                banner = bannerText to f.id
+                burst = Burst(anchors.word - anchors.origin, big = false, id = f.id)
+                delay(1500)
                 if (banner?.second == f.id) banner = null
                 return@LaunchedEffect
             }
@@ -855,7 +872,7 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                 else -> null
             } ?: return@LaunchedEffect
             delay(LAND_MS.toLong())
-            bannerBad = false
+            bannerKind = Flash.Kind.GOOD
             val goal = targets.indexOf(f.reachedGoal).takeIf { it >= 0 }
             val from = goal?.let { anchors.gauges[it] } ?: anchors.word
             burst = Burst(from - anchors.origin, big = f.complete || f.nineLetter, id = f.id)
@@ -882,10 +899,19 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                 enter = fadeIn() + scaleIn(initialScale = 0.6f, animationSpec = spring(Spring.DampingRatioMediumBouncy)),
                 exit = fadeOut(tween(400)),
             ) {
+                val colors = LocalGameColors.current
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = if (bannerBad) LocalGameColors.current.bad else LocalGameColors.current.good,
-                    contentColor = if (bannerBad) LocalGameColors.current.onBad else LocalGameColors.current.onGood,
+                    color = when (bannerKind) {
+                        Flash.Kind.BAD -> colors.bad
+                        Flash.Kind.BONUS -> colors.bonus
+                        else -> colors.good
+                    },
+                    contentColor = when (bannerKind) {
+                        Flash.Kind.BAD -> colors.onBad
+                        Flash.Kind.BONUS -> colors.onBonus
+                        else -> colors.onGood
+                    },
                     shadowElevation = 8.dp,
                 ) {
                     Text(

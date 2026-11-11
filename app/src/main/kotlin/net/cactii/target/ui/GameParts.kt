@@ -162,7 +162,19 @@ fun TimerBar(game: GameState, modifier: Modifier = Modifier) {
     }
 }
 
-/** The player's words and, once the game is over, the ones they missed. */
+/** How a word the player entered is shown. */
+enum class WordKind { COUNTED, BONUS, WRONG }
+
+fun GameState.wordKind(word: String) = when {
+    isCorrect(word) -> WordKind.COUNTED
+    isBonus(word) -> WordKind.BONUS
+    else -> WordKind.WRONG
+}
+
+/**
+ * The player's words, then the bonus words they found and, once the game is
+ * over, the words and bonus words they missed.
+ */
 @Composable
 fun WordList(
     game: GameState,
@@ -172,13 +184,19 @@ fun WordList(
 ) {
     val colors = LocalGameColors.current
     val state = rememberLazyListState()
-    val words = remember(game.playerWords) { game.playerWords.sorted() }
+    val words = remember(game.playerWords, game.puzzle) { game.playerWords.filterNot(game::isBonus).sorted() }
+    val bonus = remember(game.playerWords, game.puzzle) { game.bonusFound.sorted() }
     val missed = remember(game.finished, game.playerWords, game.puzzle) {
         if (game.finished) game.missedWords else emptyList()
     }
+    val missedBonus = remember(game.finished, game.playerWords, game.puzzle) {
+        if (game.finished) game.missedBonus else emptyList()
+    }
     // Scroll to the missed words when the game ends.
     LaunchedEffect(game.finished) {
-        if (game.finished && missed.isNotEmpty()) state.animateScrollToItem(words.size + 1)
+        if (game.finished && missed.isNotEmpty()) {
+            state.animateScrollToItem(words.size + 1 + if (bonus.isEmpty()) 0 else bonus.size + 1)
+        }
     }
     LazyColumn(modifier, state = state) {
         item { ListHeader("YOUR WORDS (${game.correctCount})") }
@@ -202,12 +220,26 @@ fun WordList(
                 onClick = { onWordClick(word) },
             )
         }
+        if (bonus.isNotEmpty()) {
+            item { ListHeader("★ BONUS WORDS (${bonus.size}) · NOT COUNTED") }
+            items(bonus, key = { "b:$it" }) { word ->
+                WordRow(word, colors.bonus, strike = false, description = "$word, bonus word") { onWordClick(word) }
+            }
+        }
         if (missed.isNotEmpty()) {
             item { ListHeader("MISSED WORDS (${missed.size})") }
             items(missed, key = { "m:$it" }) { word ->
                 WordRow(word, MaterialTheme.colorScheme.onSurface, strike = false, description = word) {
                     onWordClick(word)
                 }
+            }
+        }
+        if (missedBonus.isNotEmpty()) {
+            item { ListHeader("★ BONUS WORDS YOU COULD HAVE FOUND (${missedBonus.size})") }
+            items(missedBonus, key = { "mb:$it" }) { word ->
+                WordRow(
+                    word, colors.bonus.copy(alpha = 0.75f), strike = false, description = "$word, bonus word",
+                ) { onWordClick(word) }
             }
         }
     }

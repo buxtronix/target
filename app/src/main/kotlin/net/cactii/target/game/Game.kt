@@ -15,6 +15,10 @@ data class Target(val label: String, val words: Int)
  * Newspaper puzzles carry their own [customTargets] and the [date] they were
  * published (yyyy-MM-dd). Built-in daily puzzles carry their [source] (see
  * [DailyId]). Random puzzles have none of these.
+ *
+ * [bonusWords] are rarer words the grid also makes: accepted, but not counted
+ * towards the goals. They aren't saved; [Dictionary.withBonus] works them out
+ * whenever a game is loaded.
  */
 data class Puzzle(
     val word: String,
@@ -23,6 +27,7 @@ data class Puzzle(
     val customTargets: List<Target>? = null,
     val date: String? = null,
     val source: String? = null,
+    val bonusWords: Set<String> = emptySet(),
 ) {
     init {
         require(word.length == 9 && letters.length == 9) { "Puzzle needs nine letters" }
@@ -72,7 +77,21 @@ data class GameState(
 ) {
     fun isCorrect(word: String) = word in puzzle.answers
 
+    /** A rarer word: accepted, but not counted. */
+    fun isBonus(word: String) = word in puzzle.bonusWords && word !in puzzle.answers
+
+    /** Counted answers found; bonus words aren't included. */
     val correctCount: Int get() = playerWords.count(::isCorrect)
+
+    /** Bonus words found, in the order found. */
+    val bonusFound: List<String> get() = playerWords.filter(::isBonus)
+
+    /** Bonus words the player didn't find, in dictionary order. */
+    val missedBonus: List<String>
+        get() {
+            val found = playerWords.toSet()
+            return puzzle.bonusWords.filter { it !in found && it !in puzzle.answers }.sorted()
+        }
 
     val complete: Boolean get() = correctCount >= puzzle.answers.size
 
@@ -105,11 +124,13 @@ sealed interface SubmitResult {
     data object AlreadyHave : SubmitResult
     /** A correct word; [bonusMs] is the time added in a timed game. */
     data class Good(val bonusMs: Long) : SubmitResult
+    /** A bonus word: accepted, not counted; still earns time in a timed game. */
+    data class Bonus(val bonusMs: Long) : SubmitResult
     data object Unknown : SubmitResult
     data object Complete : SubmitResult
 }
 
-/** Correct words in timed games earn five seconds per letter. */
+/** Correct and bonus words in timed games earn five seconds per letter. */
 fun bonusFor(word: String): Long = word.length * 5_000L
 
 /**
@@ -124,7 +145,8 @@ fun GameState.submit(word: String): Pair<GameState, SubmitResult> {
         word in playerWords -> return this to SubmitResult.AlreadyHave
     }
     var next = copy(playerWords = playerWords + word)
-    if (!next.isCorrect(word)) return next to SubmitResult.Unknown
+    val counted = next.isCorrect(word)
+    if (!counted && !next.isBonus(word)) return next to SubmitResult.Unknown
     if (next.complete) return next.copy(finished = true) to SubmitResult.Complete
     var bonus = 0L
     if (timed && remainingMs > 0) {
@@ -132,7 +154,7 @@ fun GameState.submit(word: String): Pair<GameState, SubmitResult> {
         val remaining = remainingMs + bonus
         next = next.copy(remainingMs = remaining, totalMs = maxOf(totalMs, remaining))
     }
-    return next to SubmitResult.Good(bonus)
+    return next to if (counted) SubmitResult.Good(bonus) else SubmitResult.Bonus(bonus)
 }
 
 /** Advances the clock of a timed game; the game finishes when time runs out. */
