@@ -80,7 +80,6 @@ import net.cactii.target.data.DictClient
 import net.cactii.target.data.SavedSlot
 import net.cactii.target.data.Settings
 import net.cactii.target.data.ThemeMode
-import net.cactii.target.game.DailyBand
 import net.cactii.target.game.DailyId
 import net.cactii.target.game.Difficulty
 import net.cactii.target.game.GameState
@@ -186,24 +185,19 @@ fun NewGameScreen(
             Card(colors = cardColors()) {
                 Column(Modifier.padding(vertical = 8.dp)) {
                     Text(
-                        "Daily puzzles",
+                        "Daily puzzle",
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
                     )
                     Text(
-                        today?.let { "Today · Daily #${it.number}" } ?: "The same three puzzles for everyone, every day",
+                        "A new puzzle every day, the same for everyone. No timer.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     if (today == null) CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
                     today?.let { day ->
-                        DailyBand.entries.forEach { band ->
-                            val id = day.id(band)
-                            TargetDailyRow(band, day.games[band], current = id.source == currentSource, prominent = true) {
-                                onPlayDaily(id)
-                            }
-                        }
+                        TargetDailyRow(day, today = true, current = day.id.source == currentSource) { onPlayDaily(day.id) }
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                     ListItem(
@@ -355,7 +349,7 @@ private fun DailyRow(day: DailyDay, latest: Boolean, current: Boolean, onRestart
 
 // ---- Built-in daily puzzles ----
 
-/** The built-in daily puzzles: today's three and the past week's, with progress on each. */
+/** The built-in daily puzzle: today's and the past week's, with progress on each. */
 @Composable
 fun TargetDailyScreen(
     days: List<TargetDailyDay>,
@@ -367,31 +361,30 @@ fun TargetDailyScreen(
 ) {
     LaunchedEffect(Unit) { onRefresh() }
     var restart by remember { mutableStateOf<Pair<DailyId, GameState>?>(null) }
-    SubScreen("Daily puzzles", onBack) { padding ->
+    SubScreen("Daily puzzle", onBack) { padding ->
         CenteredColumn(padding) {
             Text(
-                "Three new puzzles every day at midnight, one for each word count, the same for everyone. " +
+                "A new puzzle every day at midnight, the same for everyone, with about 20 to 40 words to find. " +
                     "No timer. Answers follow your spelling setting.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (days.isEmpty()) CircularProgressIndicator(Modifier.size(24.dp))
-            days.forEachIndexed { i, day ->
-                Card(colors = cardColors()) {
-                    Column(Modifier.padding(vertical = 8.dp)) {
-                        Text(
-                            (if (i == 0) "Today" else day.label) + " · Daily #${day.number}",
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-                        )
-                        DailyBand.entries.forEach { band ->
-                            val id = day.id(band)
-                            val game = day.games[band]
-                            TargetDailyRow(
-                                band, game, current = id.source == currentSource, prominent = i == 0,
-                                onRestart = game?.let { g -> { restart = id to g } },
-                            ) { onPlay(id) }
+            Card(colors = cardColors()) {
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    if (days.isEmpty()) CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
+                    days.forEachIndexed { i, day ->
+                        if (i == 1) {
+                            Text(
+                                "Past week",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
+                            )
                         }
+                        TargetDailyRow(
+                            day, today = i == 0, current = day.id.source == currentSource,
+                            onRestart = day.game?.let { g -> { restart = day.id to g } },
+                        ) { onPlay(day.id) }
                     }
                 }
             }
@@ -408,20 +401,20 @@ fun TargetDailyScreen(
 
 @Composable
 private fun TargetDailyRow(
-    band: DailyBand,
-    game: GameState?,
+    day: TargetDailyDay,
+    today: Boolean,
     current: Boolean,
-    prominent: Boolean,
     onRestart: (() -> Unit)? = null,
     onPlay: () -> Unit,
 ) {
+    val game = day.game
     val action = when {
         current -> "Playing"
         game == null -> "Play"
         game.finished -> "Review"
         else -> "Resume"
     }
-    val name = "${band.label} words"
+    val name = (if (today) "Today" else day.label) + " · ${day.id.title}"
     ListItem(
         headlineContent = { Text(name) },
         supportingContent = { Text(progressText(game)) },
@@ -429,10 +422,10 @@ private fun TargetDailyRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onRestart != null) {
                     IconButton(onClick = onRestart) {
-                        Icon(Icons.Default.Replay, contentDescription = "Restart $name")
+                        Icon(Icons.Default.Replay, contentDescription = "Restart ${day.id.title}")
                     }
                 }
-                if (prominent) {
+                if (today) {
                     FilledTonalButton(onClick = onPlay) { Text(action) }
                 } else {
                     Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -440,7 +433,7 @@ private fun TargetDailyRow(
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable(onClickLabel = "$action $name", onClick = onPlay),
+        modifier = Modifier.clickable(onClickLabel = "$action ${day.id.title}", onClick = onPlay),
     )
 }
 

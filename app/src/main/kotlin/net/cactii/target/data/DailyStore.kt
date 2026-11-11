@@ -10,8 +10,8 @@ import net.cactii.target.game.SaveFormat
  * resumed (and, for newspaper puzzles, needn't be downloaded again).
  *
  * Newspaper puzzles live in "daily/" keyed by date ("daily/2026-11-08");
- * built-in daily puzzles in "target_daily/" keyed by DailyId.key
- * ("target_daily/72-medium").
+ * built-in daily puzzles in "target_daily/" keyed by puzzle number
+ * ("target_daily/72").
  */
 class DailyStore(filesDir: File, dirName: String) {
     private val dir = File(filesDir, dirName)

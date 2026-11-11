@@ -60,10 +60,10 @@ class SaveFormatTest {
     }
 
     @Test fun roundTripsDailyPuzzles() {
-        val puzzle = Puzzle("MOMENTOUS", "MNETSOUOM", listOf("MESON", "MOONSET"), source = "daily:medium:72")
+        val puzzle = Puzzle("MOMENTOUS", "MNETSOUOM", listOf("MESON", "MOONSET"), source = "daily:72")
         val game = GameState(puzzle, listOf("MESON"), timed = true, totalMs = 8_000, remainingMs = 5_000)
         val text = SaveFormat.encode(game)
-        assertTrue(text.endsWith("@@META@@\nsource=daily:medium:72\n"))
+        assertTrue(text.endsWith("@@META@@\nsource=daily:72\n"))
         assertEquals(game, SaveFormat.decode(text))
     }
 

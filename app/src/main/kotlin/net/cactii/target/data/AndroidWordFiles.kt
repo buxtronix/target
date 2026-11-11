@@ -15,9 +15,7 @@ class AndroidWordFiles(context: Context) : WordFiles {
     private companion object {
         // Listed explicitly (not looked up by name) so resource shrinking keeps them.
         val IDS = mapOf(
-        "daily_v1_easy" to R.raw.daily_v1_easy,
-        "daily_v1_medium" to R.raw.daily_v1_medium,
-        "daily_v1_hard" to R.raw.daily_v1_hard,
+        "daily_v1" to R.raw.daily_v1,
         "nineletterwords_common" to R.raw.nineletterwords_common,
         "nineletterwords_uk" to R.raw.nineletterwords_uk,
         "nineletterwords_us" to R.raw.nineletterwords_us,

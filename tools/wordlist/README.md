@@ -161,21 +161,20 @@ in all copies and in supporting documentation. The notice is in
 ("Word list"). Only the base ESDB notice applies, because the build uses no
 Australian (`D`/`AU`) data and nothing above size 80 (UKACD).
 
-## Daily puzzle pools
+## Daily puzzle pool
 
-`build_daily_pool.py` writes the frozen word pools for the built-in daily
-puzzles (`daily_v1_easy`, `_medium`, `_hard` in `res/raw`), one
-`WORD:centreIndex` per line. It reads the committed word lists above, not
-ESDB. Each word is a shared British/American nine-letter word whose centre
-letter gives a count within its band (10–30, 31–75, 76–250) in both
-spellings, and each word is in only one pool.
+`build_daily_pool.py` writes the frozen word pool for the built-in daily
+puzzle (`daily_v1` in `res/raw`), one `WORD:centreIndex` per line. It reads
+the committed word lists above, not ESDB. Each word is a shared
+British/American nine-letter word whose centre letter gives 20 to 40 answers
+in both spellings: 4,908 words, about 13 years of puzzles.
 
-The app shuffles each pool with a fixed seed (`game/DailyPuzzles.kt`), so
-**a pool must never change once released**. The script refuses to overwrite
-one. When the word lists change, run
+The app shuffles the pool with a fixed seed (`game/DailyPuzzles.kt`), so
+**the pool must never change once released**. The script refuses to
+overwrite one. When the word lists change, run
 
     tools/wordlist/build_daily_pool.py --version 1 --check
 
-to see how many entries have drifted out of their band. A few are harmless:
+to see how many entries have drifted outside 20 to 40. A few are harmless:
 answers always come from the player's installed word list. If many drift,
 write `--version 2` and have it take over from a later puzzle number.

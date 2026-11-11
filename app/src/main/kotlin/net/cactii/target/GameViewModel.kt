@@ -21,7 +21,6 @@ import net.cactii.target.data.SmhClient
 import net.cactii.target.data.SaveStore
 import net.cactii.target.data.SavedSlot
 import net.cactii.target.data.SettingsStore
-import net.cactii.target.game.DailyBand
 import net.cactii.target.game.DailyId
 import net.cactii.target.game.DailyPools
 import net.cactii.target.game.DailyPuzzles
@@ -73,10 +72,8 @@ data class GameUiState(
 /** One day of the newspaper puzzle and the player's progress on it, if started. */
 data class DailyDay(val date: String, val label: String, val game: GameState?)
 
-/** One day's three built-in daily puzzles and the player's progress on each, if started. */
-data class TargetDailyDay(val date: String, val number: Int, val label: String, val games: Map<DailyBand, GameState?>) {
-    fun id(band: DailyBand) = DailyId(number, band)
-}
+/** One day's built-in daily puzzle and the player's progress on it, if started. */
+data class TargetDailyDay(val date: String, val label: String, val game: GameState?, val id: DailyId)
 
 class GameViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -99,7 +96,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val daily: StateFlow<List<DailyDay>> = _daily.asStateFlow()
 
     private val _targetDaily = MutableStateFlow<List<TargetDailyDay>>(emptyList())
-    /** Today's built-in daily puzzles and the six days before, newest first. */
+    /** Today's built-in daily puzzle and the six days before, newest first. */
     val targetDaily: StateFlow<List<TargetDailyDay>> = _targetDaily.asStateFlow()
 
     private var timerJob: Job? = null
@@ -191,11 +188,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val days = withContext(saveDispatcher) {
                 // Only delete days older than the list. If the clock went back, a
                 // "future" day may be the game in progress, so it's kept.
+                // Anything else (e.g. files from test builds) goes too.
                 val oldest = dates.minOfOrNull(DailyPuzzles::number) ?: 1
-                targetDailyStore.deleteIf { name -> (name.substringBefore('-').toIntOrNull() ?: 0) < oldest }
+                targetDailyStore.deleteIf { name -> (name.toIntOrNull() ?: 0) < oldest }
                 dates.map { d ->
-                    val n = DailyPuzzles.number(d)
-                    TargetDailyDay(d, n, PuzzleDates.label(d), DailyBand.entries.associateWith { targetDailyStore.load(DailyId(n, it).key) })
+                    val id = DailyId(DailyPuzzles.number(d))
+                    TargetDailyDay(d, PuzzleDates.label(d), targetDailyStore.load(id.key), id)
                 }
             }
             _targetDaily.value = days

@@ -58,7 +58,7 @@ import net.cactii.target.game.Puzzle
 import net.cactii.target.game.PuzzleDates
 import net.cactii.target.game.SmhPuzzle
 
-/** e.g. "SMH Target Time · Sunday 8 November" or "Daily #72 · 31–75"; null for a random puzzle. */
+/** e.g. "SMH Target Time · Sunday 8 November" or "Daily #72"; null for a random puzzle. */
 fun puzzleSubtitle(puzzle: Puzzle): String? =
     DailyId.parse(puzzle.source)?.title
         ?: puzzle.date?.let { "${SmhPuzzle.SOURCE_NAME} · ${PuzzleDates.label(it)}" }
@@ -133,7 +133,7 @@ fun GameScreen(state: GameUiState, settings: Settings, onMessageShown: () -> Uni
                             }
                             DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem({ Text("New game") }, { menuOpen = false; actions.newGame() })
-                                if (game?.puzzle?.date != null || game?.puzzle?.source != null) {
+                                if (game?.puzzle?.date != null || DailyId.parse(game?.puzzle?.source) != null) {
                                     DropdownMenuItem({ Text("Restart puzzle") }, { menuOpen = false; confirmRestart = true })
                                 }
                                 game?.let(DailyPuzzles::shareText)?.let { text ->
@@ -302,7 +302,7 @@ fun RestartDialog(game: GameState, onConfirm: () -> Unit, onDismiss: () -> Unit)
                 listOfNotNull(
                     "The $found word${if (found == 1) "" else "s"} entered so far will be cleared.".takeIf { found > 0 },
                     // Daily puzzles are never timed.
-                    "It starts again using the current timed game setting.".takeIf { game.puzzle.source == null },
+                    "It starts again using the current timed game setting.".takeIf { DailyId.parse(game.puzzle.source) == null },
                 ).joinToString(" ").ifEmpty { "It starts again from the beginning." },
             )
         },

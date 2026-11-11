@@ -9,16 +9,16 @@ import org.junit.Test
 
 class DailyStoreTest {
     private val dir = Files.createTempDirectory("target").toFile().apply { deleteOnExit() }
-    private val game = GameState(Puzzle("MOMENTOUS", "MNETSOUOM", listOf("MESON"), source = "daily:easy:11"))
+    private val game = GameState(Puzzle("MOMENTOUS", "MNETSOUOM", listOf("MESON"), source = "daily:11"))
 
     @Test fun savesAndPrunes() {
         val store = DailyStore(dir, "target_daily")
-        for (key in listOf("3-easy", "4-easy", "11-easy")) store.save(key, game)
-        assertEquals(game, store.load("11-easy"))
-        store.deleteIf { (it.substringBefore('-').toIntOrNull() ?: 0) < 4 }
-        assertNull(store.load("3-easy"))
-        assertEquals(game, store.load("4-easy"))
-        assertEquals(game, store.load("11-easy"))
+        for (key in listOf("3", "4", "11")) store.save(key, game)
+        assertEquals(game, store.load("11"))
+        store.deleteIf { (it.toIntOrNull() ?: 0) < 4 }
+        assertNull(store.load("3"))
+        assertEquals(game, store.load("4"))
+        assertEquals(game, store.load("11"))
         // The newspaper store in its own directory is untouched by the other's pruning.
         val smh = DailyStore(dir, "daily")
         smh.save("2026-11-10", game)

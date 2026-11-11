@@ -6,43 +6,30 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * The word counts the built-in daily puzzles come in. Unlike [Difficulty]
- * these don't overlap, so each pool word belongs to one band. Must match
- * BANDS in tools/wordlist/build_daily_pool.py.
+ * Built-in daily puzzle [number] (1 on [DailyPuzzles.EPOCH]). Saved games
+ * record it as [source], e.g. "daily:72".
  */
-enum class DailyBand(val key: String, val label: String, val range: IntRange) {
-    EASY("easy", "10–30", 10..30),
-    MEDIUM("medium", "31–75", 31..75),
-    HARD("hard", "76+", 76..250);
+data class DailyId(val number: Int) {
+    val source: String get() = "$PREFIX$number"
 
-    companion object {
-        fun fromKey(key: String) = entries.firstOrNull { it.key == key }
-    }
-}
+    /** The file name its progress is kept under, e.g. "72". */
+    val key: String get() = number.toString()
 
-/**
- * One built-in daily puzzle: puzzle [number] (1 on [DailyPuzzles.EPOCH]) in
- * [band]. Saved games record it as [source], e.g. "daily:medium:72".
- */
-data class DailyId(val number: Int, val band: DailyBand) {
-    val source: String get() = "$PREFIX${band.key}:$number"
-
-    /** The file name its progress is kept under, e.g. "72-medium". */
-    val key: String get() = "$number-${band.key}"
-
-    /** e.g. "Daily #72 · 31–75". */
-    val title: String get() = "Daily #$number · ${band.label}"
+    /** e.g. "Daily #72". */
+    val title: String get() = "Daily #$number"
 
     companion object {
         private const val PREFIX = "daily:"
 
+        /**
+         * The daily puzzle a saved game's source names, or null. Test builds
+         * wrote "daily:<word count>:<number>"; those games play on as
+         * ordinary puzzles.
+         */
         fun parse(source: String?): DailyId? {
             if (source == null || !source.startsWith(PREFIX)) return null
-            val parts = source.removePrefix(PREFIX).split(':')
-            if (parts.size != 2) return null
-            val band = DailyBand.fromKey(parts[0]) ?: return null
-            val number = parts[1].toIntOrNull()?.takeIf { it >= 1 } ?: return null
-            return DailyId(number, band)
+            val number = source.removePrefix(PREFIX).toIntOrNull()?.takeIf { it >= 1 } ?: return null
+            return DailyId(number)
         }
     }
 }
@@ -52,13 +39,13 @@ data class DailyPick(val word: String, val centreIndex: Int, val letters: String
     val centre: Char get() = word[centreIndex]
 }
 
-/** Reads the frozen word pools from res/raw (daily_v1_easy and so on), each line WORD:centreIndex. */
+/** Reads the frozen word pools from res/raw (daily_v1 and so on), each line WORD:centreIndex. */
 class DailyPools(private val files: WordFiles) {
-    private val cache = HashMap<String, List<Pair<String, Int>>>()
+    private val cache = HashMap<Int, List<Pair<String, Int>>>()
 
-    fun pool(version: Int, band: DailyBand): List<Pair<String, Int>> = synchronized(cache) {
-        cache.getOrPut("$version-${band.key}") {
-            files.open("daily_v${version}_${band.key}").bufferedReader().useLines { lines ->
+    fun pool(version: Int): List<Pair<String, Int>> = synchronized(cache) {
+        cache.getOrPut(version) {
+            files.open("daily_v$version").bufferedReader().useLines { lines ->
                 lines.map(String::trim).filter(String::isNotEmpty).map { line ->
                     line.substringBefore(':') to line.substringAfter(':').toInt()
                 }.toList()
@@ -68,10 +55,10 @@ class DailyPools(private val files: WordFiles) {
 }
 
 /**
- * The built-in daily puzzles: three a day, one per [DailyBand], the same for
- * every player without a server.
+ * The built-in daily puzzle: one a day with [WORD_COUNT] answers, the same
+ * for every player without a server, and never timed.
  *
- * Each band's pool is shuffled once per pass through it ("cycle"), and day N
+ * The pool is shuffled once per pass through it ("cycle"), and day N
  * of the cycle takes entry N, so nothing repeats until the pool runs out.
  * The shuffle uses [SplitMix64] seeded from SHA-256 of a fixed string, never
  * kotlin.random or java.util.Random, whose output may change between
@@ -82,6 +69,13 @@ class DailyPools(private val files: WordFiles) {
 object DailyPuzzles {
     /** Daily #1. Days before it have no puzzle. */
     const val EPOCH = "2026-11-01"
+
+    /**
+     * Answers per puzzle, not counting the nine-letter word, in both British
+     * and American spelling. Must match WORD_COUNT in
+     * tools/wordlist/build_daily_pool.py.
+     */
+    val WORD_COUNT = 20..40
 
     /** A pool version and the first puzzle number that uses it. Append only. */
     private data class PoolVersion(val version: Int, val firstNumber: Int)
@@ -108,15 +102,15 @@ object DailyPuzzles {
     fun pick(id: DailyId, pools: DailyPools): DailyPick {
         require(id.number >= 1) { "No daily puzzle before #1" }
         val v = VERSIONS.last { it.firstNumber <= id.number }
-        val pool = pools.pool(v.version, id.band)
+        val pool = pools.pool(v.version)
         val day = id.number - v.firstNumber
         val cycle = day / pool.size
         val order = pool.indices.toMutableList()
-        shuffle(order, SplitMix64(seed("target-daily:v${v.version}:${id.band.key}:cycle:$cycle")))
+        shuffle(order, SplitMix64(seed("target-daily:v${v.version}:cycle:$cycle")))
         val (word, centreIndex) = pool[order[day % pool.size]]
 
         val outer = word.filterIndexed { i, _ -> i != centreIndex }.toMutableList()
-        shuffle(outer, SplitMix64(seed("target-daily:v${v.version}:${id.band.key}:day:${id.number}")))
+        shuffle(outer, SplitMix64(seed("target-daily:v${v.version}:day:${id.number}")))
         val letters = (outer.take(4) + word[centreIndex] + outer.drop(4)).joinToString("")
         return DailyPick(word, centreIndex, letters)
     }
@@ -128,7 +122,7 @@ object DailyPuzzles {
     }
 
     /**
-     * A line to share a result, e.g. "Target Daily #72 (31–75): 41/57 ★ Very good",
+     * A line to share a result, e.g. "Target Daily #72: 25/34 ★ Very good",
      * or null if [state] isn't a daily puzzle.
      */
     fun shareText(state: GameState): String? {
@@ -136,7 +130,7 @@ object DailyPuzzles {
         val score = "${state.correctCount}/${state.puzzle.answers.size}"
         val rating = state.rating?.let { " ★ ${it.label}" } ?: ""
         val nine = if (state.puzzle.word in state.playerWords) " · found the nine-letter word" else ""
-        return "Target Daily #${id.number} (${id.band.label}): $score$rating$nine"
+        return "Target Daily #${id.number}: $score$rating$nine"
     }
 
     /** Fisher–Yates, from the last element down, j = [SplitMix64.nextInt] (i + 1). */
