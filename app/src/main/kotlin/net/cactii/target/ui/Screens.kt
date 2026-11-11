@@ -74,11 +74,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import net.cactii.target.DailyDay
+import net.cactii.target.TargetDailyDay
 import net.cactii.target.data.DefinitionResult
 import net.cactii.target.data.DictClient
 import net.cactii.target.data.SavedSlot
 import net.cactii.target.data.Settings
 import net.cactii.target.data.ThemeMode
+import net.cactii.target.game.DailyBand
+import net.cactii.target.game.DailyId
 import net.cactii.target.game.Difficulty
 import net.cactii.target.game.GameState
 import net.cactii.target.game.PuzzleDates
@@ -158,9 +161,13 @@ private fun TimedCard(timed: Boolean, onTimed: (Boolean) -> Unit) {
 fun NewGameScreen(
     settings: Settings,
     latest: DailyDay?,
+    today: TargetDailyDay?,
+    currentSource: String?,
     onRefreshDaily: () -> Unit,
     onTimed: (Boolean) -> Unit,
     onStart: (Difficulty, Boolean) -> Unit,
+    onPlayDaily: (DailyId, Boolean) -> Unit,
+    onOpenDaily: () -> Unit,
     onOpenSmh: () -> Unit,
     onBack: () -> Unit,
     onSavedGames: () -> Unit,
@@ -173,6 +180,38 @@ fun NewGameScreen(
     SubScreen("New game", onBack) { padding ->
         CenteredColumn(padding) {
             TimedCard(settings.timedGame, onTimed)
+
+            Card(colors = cardColors()) {
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    Text(
+                        "Daily puzzles",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    )
+                    Text(
+                        today?.let { "Today · Daily #${it.number}" } ?: "The same three puzzles for everyone, every day",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    if (today == null) CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
+                    today?.let { day ->
+                        DailyBand.entries.forEach { band ->
+                            val id = day.id(band)
+                            TargetDailyRow(band, day.games[band], current = id.source == currentSource, prominent = true) {
+                                onPlayDaily(id, settings.timedGame)
+                            }
+                        }
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    ListItem(
+                        headlineContent = { Text("Past week") },
+                        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable(onClick = onOpenDaily),
+                    )
+                }
+            }
 
             Card(colors = cardColors()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -308,6 +347,100 @@ private fun DailyRow(day: DailyDay, latest: Boolean, current: Boolean, onRestart
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(onClickLabel = "$action ${day.label}", onClick = onPlay),
+    )
+}
+
+// ---- Built-in daily puzzles ----
+
+/** The built-in daily puzzles: today's three and the past week's, with progress on each. */
+@Composable
+fun TargetDailyScreen(
+    timed: Boolean,
+    days: List<TargetDailyDay>,
+    currentSource: String?,
+    onRefresh: () -> Unit,
+    onTimed: (Boolean) -> Unit,
+    onPlay: (DailyId, Boolean) -> Unit,
+    onRestart: (DailyId, Boolean) -> Unit,
+    onBack: () -> Unit,
+) {
+    LaunchedEffect(Unit) { onRefresh() }
+    var restart by remember { mutableStateOf<Pair<DailyId, GameState>?>(null) }
+    SubScreen("Daily puzzles", onBack) { padding ->
+        CenteredColumn(padding) {
+            Text(
+                "Three new puzzles every day at midnight, one for each word count, the same for everyone. " +
+                    "Answers follow your spelling setting.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TimedCard(timed, onTimed)
+            if (days.isEmpty()) CircularProgressIndicator(Modifier.size(24.dp))
+            days.forEachIndexed { i, day ->
+                Card(colors = cardColors()) {
+                    Column(Modifier.padding(vertical = 8.dp)) {
+                        Text(
+                            (if (i == 0) "Today" else day.label) + " · Daily #${day.number}",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                        )
+                        DailyBand.entries.forEach { band ->
+                            val id = day.id(band)
+                            val game = day.games[band]
+                            TargetDailyRow(
+                                band, game, current = id.source == currentSource, prominent = i == 0,
+                                onRestart = game?.let { g -> { restart = id to g } },
+                            ) { onPlay(id, timed) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    restart?.let { (id, game) ->
+        RestartDialog(
+            game,
+            onConfirm = { restart = null; onRestart(id, timed) },
+            onDismiss = { restart = null },
+        )
+    }
+}
+
+@Composable
+private fun TargetDailyRow(
+    band: DailyBand,
+    game: GameState?,
+    current: Boolean,
+    prominent: Boolean,
+    onRestart: (() -> Unit)? = null,
+    onPlay: () -> Unit,
+) {
+    val action = when {
+        current -> "Playing"
+        game == null -> "Play"
+        game.finished -> "Review"
+        else -> "Resume"
+    }
+    val name = "${band.label} words"
+    ListItem(
+        headlineContent = { Text(name) },
+        supportingContent = { Text(progressText(game)) },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onRestart != null) {
+                    IconButton(onClick = onRestart) {
+                        Icon(Icons.Default.Replay, contentDescription = "Restart $name")
+                    }
+                }
+                if (prominent) {
+                    FilledTonalButton(onClick = onPlay) { Text(action) }
+                } else {
+                    Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable(onClickLabel = "$action $name", onClick = onPlay),
     )
 }
 

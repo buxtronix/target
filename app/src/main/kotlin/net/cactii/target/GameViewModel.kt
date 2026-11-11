@@ -21,6 +21,10 @@ import net.cactii.target.data.SmhClient
 import net.cactii.target.data.SaveStore
 import net.cactii.target.data.SavedSlot
 import net.cactii.target.data.SettingsStore
+import net.cactii.target.game.DailyBand
+import net.cactii.target.game.DailyId
+import net.cactii.target.game.DailyPools
+import net.cactii.target.game.DailyPuzzles
 import net.cactii.target.game.Dictionary
 import net.cactii.target.game.Difficulty
 import net.cactii.target.game.GameState
@@ -69,14 +73,21 @@ data class GameUiState(
 /** One day of the newspaper puzzle and the player's progress on it, if started. */
 data class DailyDay(val date: String, val label: String, val game: GameState?)
 
+/** One day's three built-in daily puzzles and the player's progress on each, if started. */
+data class TargetDailyDay(val date: String, val number: Int, val label: String, val games: Map<DailyBand, GameState?>) {
+    fun id(band: DailyBand) = DailyId(number, band)
+}
+
 class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     val settings = SettingsStore(app)
     private val saves = SaveStore(app.filesDir)
     // All save-file work runs one task at a time, in order.
     private val saveDispatcher = Dispatchers.IO.limitedParallelism(1)
-    private val dailyStore = DailyStore(app.filesDir)
+    private val dailyStore = DailyStore(app.filesDir, "daily")
+    private val targetDailyStore = DailyStore(app.filesDir, "target_daily")
     private val wordFiles = AndroidWordFiles(app)
+    private val pools = DailyPools(wordFiles)
     private var dictionary: Dictionary? = null
     private var dictionarySpelling: Spelling? = null
 
@@ -86,6 +97,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val _daily = MutableStateFlow<List<DailyDay>>(emptyList())
     /** The latest newspaper puzzle and the six days before it, newest first. */
     val daily: StateFlow<List<DailyDay>> = _daily.asStateFlow()
+
+    private val _targetDaily = MutableStateFlow<List<TargetDailyDay>>(emptyList())
+    /** Today's built-in daily puzzles and the six days before, newest first. */
+    val targetDaily: StateFlow<List<TargetDailyDay>> = _targetDaily.asStateFlow()
 
     private var timerJob: Job? = null
     private var gameVisible = false
@@ -165,6 +180,63 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             save()
             updateTimer()
         }
+    }
+
+    // ---- Built-in daily puzzles ----
+
+    /** Works out this week's daily puzzles (by today's local date) and the progress on each. */
+    fun refreshTargetDaily() {
+        viewModelScope.launch {
+            val dates = PuzzleDates.recent(DailyPuzzles.today()).filter { DailyPuzzles.number(it) >= 1 }
+            val days = withContext(saveDispatcher) {
+                val ids = dates.flatMap { d -> DailyBand.entries.map { DailyId(DailyPuzzles.number(d), it) } }
+                targetDailyStore.keepOnly(ids.map { it.key })
+                dates.map { d ->
+                    val n = DailyPuzzles.number(d)
+                    TargetDailyDay(d, n, PuzzleDates.label(d), DailyBand.entries.associateWith { targetDailyStore.load(DailyId(n, it).key) })
+                }
+            }
+            _targetDaily.value = days
+        }
+    }
+
+    /** Plays a daily puzzle: resumes it if already started, otherwise builds it from the pool. */
+    fun playTargetDaily(id: DailyId, timed: Boolean) {
+        if (_state.value.game?.puzzle?.source == id.source) return
+        settings.setTimedGame(timed)
+        _state.update { it.copy(loading = true, selection = emptyList(), flash = null) }
+        viewModelScope.launch {
+            val stored = withContext(saveDispatcher) { targetDailyStore.load(id.key) }
+            val game = stored ?: GameState.start(
+                withContext(Dispatchers.Default) { DailyPuzzles.puzzle(id, pools, dictionary()) },
+                timed,
+            )
+            _state.update { it.copy(loading = false, game = game) }
+            save()
+            updateTimer()
+            refreshTargetDaily()
+        }
+    }
+
+    /** Starts a daily puzzle again from scratch, with the current timed-game choice. */
+    fun restartTargetDaily(id: DailyId, timed: Boolean) {
+        settings.setTimedGame(timed)
+        viewModelScope.launch {
+            val current = _state.value.game?.takeIf { it.puzzle.source == id.source }
+            val puzzle = (current ?: withContext(saveDispatcher) { targetDailyStore.load(id.key) })?.puzzle
+                ?: withContext(Dispatchers.Default) { DailyPuzzles.puzzle(id, pools, dictionary()) }
+            _state.update { it.copy(game = GameState.start(puzzle, timed), selection = emptyList(), flash = null) }
+            save()
+            updateTimer()
+            refreshTargetDaily()
+        }
+    }
+
+    /** Restarts the current newspaper or daily puzzle (from the game screen's menu). */
+    fun restartCurrent(timed: Boolean) {
+        val puzzle = _state.value.game?.puzzle ?: return
+        DailyId.parse(puzzle.source)?.let { return restartTargetDaily(it, timed) }
+        puzzle.date?.let { restartDaily(it, timed) }
     }
 
     // ---- Newspaper puzzles ----
@@ -273,9 +345,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val game = _state.value.game ?: return
         viewModelScope.launch(saveDispatcher) {
             saves.saveCurrent(game)
-            // Newspaper puzzles also keep their own per-day copy.
-            dailyStore.save(game)
+            saveDayCopy(game)
         }
+    }
+
+    /** Newspaper and daily puzzles also keep their own per-day copy. */
+    private fun saveDayCopy(game: GameState) {
+        game.puzzle.date?.let { dailyStore.save(it, game) }
+        DailyId.parse(game.puzzle.source)?.let { targetDailyStore.save(it.key, game) }
     }
 
     suspend fun savedSlots(): List<SavedSlot> = withContext(saveDispatcher) { saves.slots() }
@@ -299,7 +376,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         // viewModelScope is already cancelled here, so save synchronously.
         _state.value.game?.let {
             saves.saveCurrent(it)
-            dailyStore.save(it)
+            saveDayCopy(it)
         }
     }
 }

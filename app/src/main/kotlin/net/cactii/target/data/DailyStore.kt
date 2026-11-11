@@ -5,30 +5,34 @@ import net.cactii.target.game.GameState
 import net.cactii.target.game.SaveFormat
 
 /**
- * Keeps each newspaper puzzle and the player's progress on it, one file per
- * day ("daily/2026-11-08"), so a day can be resumed and needn't be downloaded again.
+ * Keeps each day's puzzle and the player's progress on it, one file per
+ * puzzle in [dirName] under the app's files directory, so a day can be
+ * resumed (and, for newspaper puzzles, needn't be downloaded again).
+ *
+ * Newspaper puzzles live in "daily/" keyed by date ("daily/2026-11-08");
+ * built-in daily puzzles in "target_daily/" keyed by DailyId.key
+ * ("target_daily/72-medium").
  */
-class DailyStore(filesDir: File) {
-    private val dir = File(filesDir, "daily")
+class DailyStore(filesDir: File, dirName: String) {
+    private val dir = File(filesDir, dirName)
 
-    fun load(date: String): GameState? {
-        val file = File(dir, date)
+    fun load(key: String): GameState? {
+        val file = File(dir, key)
         return if (file.exists()) runCatching { SaveFormat.decode(file.readText()) }.getOrNull() else null
     }
 
-    fun save(state: GameState) {
-        val date = state.puzzle.date ?: return
+    fun save(key: String, state: GameState) {
         dir.mkdirs()
-        val temp = File(dir, "$date.tmp")
+        val temp = File(dir, "$key.tmp")
         temp.writeText(SaveFormat.encode(state))
-        if (!temp.renameTo(File(dir, date))) {
-            File(dir, date).delete()
-            temp.renameTo(File(dir, date))
+        if (!temp.renameTo(File(dir, key))) {
+            File(dir, key).delete()
+            temp.renameTo(File(dir, key))
         }
     }
 
-    /** Deletes days that are no longer offered. */
-    fun keepOnly(dates: Collection<String>) {
-        dir.listFiles()?.filter { it.name !in dates }?.forEach(File::delete)
+    /** Deletes puzzles that are no longer offered. */
+    fun keepOnly(keys: Collection<String>) {
+        dir.listFiles()?.filter { it.name !in keys }?.forEach(File::delete)
     }
 }

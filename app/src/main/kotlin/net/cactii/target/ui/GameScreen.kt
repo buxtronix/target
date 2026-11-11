@@ -1,5 +1,7 @@
 package net.cactii.target.ui
 
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,14 +45,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import net.cactii.target.GameUiState
 import net.cactii.target.data.Settings
+import net.cactii.target.game.DailyId
+import net.cactii.target.game.DailyPuzzles
 import net.cactii.target.game.GameState
+import net.cactii.target.game.Puzzle
 import net.cactii.target.game.PuzzleDates
 import net.cactii.target.game.SmhPuzzle
+
+/** e.g. "SMH Target Time · Sunday 8 November" or "Daily #72 · 31–75"; null for a random puzzle. */
+fun puzzleSubtitle(puzzle: Puzzle): String? =
+    DailyId.parse(puzzle.source)?.title
+        ?: puzzle.date?.let { "${SmhPuzzle.SOURCE_NAME} · ${PuzzleDates.label(it)}" }
+
+/** Opens the share sheet with a daily puzzle's result. */
+fun shareResult(context: Context, text: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+    context.startActivity(Intent.createChooser(send, "Share result"))
+}
 
 /** Everything the game screen can ask for. */
 class GameActions(
@@ -65,7 +82,7 @@ class GameActions(
     val options: () -> Unit,
     val help: () -> Unit,
     val define: (String) -> Unit,
-    /** Starts the current newspaper puzzle again from scratch. */
+    /** Starts the current newspaper or daily puzzle again from scratch. */
     val restart: () -> Unit,
 )
 
@@ -77,6 +94,7 @@ fun GameScreen(state: GameUiState, settings: Settings, onMessageShown: () -> Uni
     var confirmRestart by remember { mutableStateOf(false) }
     var lookUp by rememberSaveable { mutableStateOf<String?>(null) }
     val game = state.game
+    val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -95,9 +113,9 @@ fun GameScreen(state: GameUiState, settings: Settings, onMessageShown: () -> Uni
                     title = {
                         Column {
                             Text("Target", fontWeight = FontWeight.Bold)
-                            game?.puzzle?.date?.let {
+                            game?.puzzle?.let(::puzzleSubtitle)?.let {
                                 Text(
-                                    "${SmhPuzzle.SOURCE_NAME} · ${PuzzleDates.label(it)}",
+                                    it,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -115,8 +133,11 @@ fun GameScreen(state: GameUiState, settings: Settings, onMessageShown: () -> Uni
                             }
                             DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem({ Text("New game") }, { menuOpen = false; actions.newGame() })
-                                if (game?.puzzle?.date != null) {
+                                if (game?.puzzle?.date != null || game?.puzzle?.source != null) {
                                     DropdownMenuItem({ Text("Restart puzzle") }, { menuOpen = false; confirmRestart = true })
+                                }
+                                game?.let(DailyPuzzles::shareText)?.let { text ->
+                                    DropdownMenuItem({ Text("Share result") }, { menuOpen = false; shareResult(context, text) })
                                 }
                                 DropdownMenuItem({ Text("Saved games") }, { menuOpen = false; actions.savedGames() })
                                 DropdownMenuItem({ Text("Options") }, { menuOpen = false; actions.options() })
