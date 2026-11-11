@@ -20,6 +20,16 @@ enum class ThemeMode(val prefValue: String, val label: String) {
     }
 }
 
+/** How the words-by-length row is drawn (a temporary setting, for comparing the two). */
+enum class LengthStyle(val prefValue: String, val label: String) {
+    TILES("tiles", "Tiles with words left"),
+    BARS("bars", "Progress bars");
+
+    companion object {
+        fun fromPref(value: String?) = entries.firstOrNull { it.prefValue == value } ?: TILES
+    }
+}
+
 data class Settings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val spelling: Spelling = Spelling.BRITISH,
@@ -31,6 +41,7 @@ data class Settings(
     val haptics: Boolean = true,
     /** Show how many words of each length there are, and how many are found. */
     val lengthHints: Boolean = true,
+    val lengthStyle: LengthStyle = LengthStyle.TILES,
     /** In landscape, put the grid on the right instead of the left. */
     val gridOnRight: Boolean = false,
     /** Whether words not in the word list stay in the player's list (struck through). */
@@ -59,6 +70,7 @@ class SettingsStore(context: Context) {
             sounds = prefs.getBoolean("sounds", true),
             haptics = prefs.getBoolean("haptics", true),
             lengthHints = prefs.getBoolean("length_hints", true),
+            lengthStyle = LengthStyle.fromPref(prefs.getString("length_style", null)),
             gridOnRight = prefs.getBoolean("grid_right", false),
             showIncorrectWords = prefs.getBoolean("show_incorrect", true),
             timedGame = prefs.getBoolean("timed_game", true),
@@ -76,6 +88,7 @@ class SettingsStore(context: Context) {
     fun setSounds(on: Boolean) = edit { putBoolean("sounds", on) }
     fun setHaptics(on: Boolean) = edit { putBoolean("haptics", on) }
     fun setLengthHints(on: Boolean) = edit { putBoolean("length_hints", on) }
+    fun setLengthStyle(style: LengthStyle) = edit { putString("length_style", style.prefValue) }
     fun setGridOnRight(on: Boolean) = edit { putBoolean("grid_right", on) }
     fun setShowIncorrectWords(on: Boolean) = edit { putBoolean("show_incorrect", on) }
     fun setTimedGame(on: Boolean) = edit { putBoolean("timed_game", on) }

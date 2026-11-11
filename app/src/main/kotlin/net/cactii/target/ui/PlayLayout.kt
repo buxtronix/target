@@ -14,6 +14,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -94,6 +96,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.cactii.target.Flash
 import net.cactii.target.GameUiState
+import net.cactii.target.data.LengthStyle
 import net.cactii.target.data.Settings
 import net.cactii.target.game.GameState
 import net.cactii.target.game.Target
@@ -188,7 +191,7 @@ fun PlayLayout(
     val words: @Composable (Modifier) -> Unit = { m ->
         WordArea(game, settings.showIncorrectWords, onClick = { showWords = true }, modifier = m)
     }
-    val lengths: @Composable (Modifier) -> Unit = { m -> LengthHints(game, m) }
+    val lengths: @Composable (Modifier) -> Unit = { m -> LengthHints(game, settings.lengthStyle, m) }
     val wordLine: @Composable (Modifier) -> Unit = { m ->
         // A quiet hint as soon as the letters spell a word already in the list.
         val word = state.currentWord
@@ -252,7 +255,7 @@ fun PlayLayout(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 goals(Modifier.fillMaxWidth().padding(top = 4.dp))
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(10.dp))
                 // The grid gets its size first (up to three quarters of the width,
                 // leaving room for the word line, timer and buttons); the words
                 // fill whatever height is left above, and the words-by-length row
@@ -419,7 +422,7 @@ private fun Gauge(
 
 // ---- Words found ----
 
-private val LENGTH_ROW_HEIGHT = 40.dp
+private val LENGTH_ROW_HEIGHT = 30.dp
 
 /**
  * The word count and the player's words, newest first, wrapping onto as many
@@ -562,37 +565,98 @@ private fun MoreChip(more: Int) {
     )
 }
 
-/** For each word length: how many of the puzzle's words have it, and how many are found. */
+/** For each word length: how many of the puzzle's words are still to find. */
 @Composable
-private fun LengthHints(game: GameState, modifier: Modifier) {
-    val colors = LocalGameColors.current
+private fun LengthHints(game: GameState, style: LengthStyle, modifier: Modifier) {
     val totals = remember(game.puzzle) { game.puzzle.answers.groupingBy { it.length }.eachCount().toSortedMap() }
     val found = game.playerWords.filter(game::isCorrect).groupingBy { it.length }.eachCount()
+    val counts = totals.map { (length, total) -> Triple(length, found[length] ?: 0, total) }
+    when (style) {
+        LengthStyle.TILES -> LengthTiles(counts, modifier)
+        LengthStyle.BARS -> LengthBars(counts, modifier)
+    }
+}
+
+private fun lengthDescription(length: Int, found: Int, total: Int) =
+    "$length-letter words: ${total - found} left, $found of $total found"
+
+/** "Left [4] 6 [5] 10 ...": a small letter tile for each length and how many are left; a tick once done. */
+@Composable
+private fun LengthTiles(counts: List<Triple<Int, Int, Int>>, modifier: Modifier) {
+    val colors = LocalGameColors.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier.height(LENGTH_ROW_HEIGHT),
+        horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Left", style = MaterialTheme.typography.labelMedium, color = muted)
+        counts.forEach { (length, found, total) ->
+            val left = total - found
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    contentDescription = lengthDescription(length, found, total)
+                },
+            ) {
+                Box(
+                    Modifier
+                        .size(20.dp)
+                        .border(1.5.dp, if (left == 0) colors.good else muted.copy(alpha = 0.7f), RoundedCornerShape(3.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "$length",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (left == 0) colors.good else muted,
+                    )
+                }
+                if (left == 0) {
+                    Icon(Icons.Default.Check, contentDescription = null, tint = colors.good, modifier = Modifier.size(16.dp))
+                } else {
+                    Text("$left", style = MaterialTheme.typography.labelLarge, color = muted)
+                }
+            }
+        }
+    }
+}
+
+/** The length above a thin bar that fills as its words are found. */
+@Composable
+private fun LengthBars(counts: List<Triple<Int, Int, Int>>, modifier: Modifier) {
+    val colors = LocalGameColors.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier.height(LENGTH_ROW_HEIGHT),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        totals.forEach { (length, total) ->
-            val n = found[length] ?: 0
-            val done = n >= total
+        counts.forEach { (length, found, total) ->
+            val done = found >= total
+            val fraction by animateFloatAsState((found.toFloat() / total).coerceIn(0f, 1f), label = "length")
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.semantics {
-                    contentDescription = "$length-letter words: $n of $total found"
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    contentDescription = lengthDescription(length, found, total)
                 },
             ) {
                 Text(
-                    "$length letters",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (done) colors.good else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "$n/$total",
-                    style = MaterialTheme.typography.labelLarge,
+                    "$length",
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (done) colors.good else MaterialTheme.colorScheme.onBackground,
+                    color = if (done) colors.good else muted,
                 )
+                Box(
+                    Modifier.width(40.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(colors.gaugeTrack),
+                ) {
+                    Box(
+                        Modifier.fillMaxHeight().fillMaxWidth(fraction)
+                            .background(if (done) colors.good else colors.gaugeActive.copy(alpha = 0.7f)),
+                    )
+                }
             }
         }
     }
