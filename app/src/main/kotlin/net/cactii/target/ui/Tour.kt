@@ -83,7 +83,11 @@ enum class TourStep(val title: String, val text: String, val target: Boolean = t
             "towards the goals.",
     ),
     LENGTHS("Words by length", "How many words there are of each length, filling in as you find them."),
-    WORDS("Your words", "Everything you've found, newest first. Tap here for the full list, and tap a word for its meaning."),
+    WORDS(
+        "Your words",
+        "Everything you've found, newest first. Tap here to expand the full list, where you can also tap a word " +
+            "for its definition.",
+    ),
     TIMER("The clock", "In a timed game every word you find adds time. When it runs out, the game ends."),
     FINISH("Finish", "Done? The flag ends the game and shows the words you missed."),
     MENU(
