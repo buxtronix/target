@@ -76,11 +76,11 @@ enum class TourStep(
         "Tap letters to make a word. Every word must use the middle letter. " +
             "Use each letter only once. Words need at least four letters. One word uses all nine!",
     ),
+    WORD_LINE("Your word", "The word you are making shows here."),
     BUTTONS(
         "The buttons",
-        "Shuffle mixes up the letters. Delete removes the last letter. The tick enters your word.",
+        "Shuffle mixes up the grid. Delete removes letters from your word. The tick submits your word.",
     ),
-    WORD_LINE("Your word", "The word you are making shows here."),
     GOALS("Goals", "Each ring fills up as you find words. Fill the last ring by finding every word."),
     BONUS(
         "Bonus words",
