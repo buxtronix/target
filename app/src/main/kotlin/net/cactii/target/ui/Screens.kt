@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.text.format.DateUtils
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,10 +25,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.AlertDialog
@@ -66,9 +69,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -307,6 +313,39 @@ fun SmhScreen(
     }
 }
 
+/**
+ * A puzzle's progress line and, once its nine-letter word has been found, that
+ * word in a green chip. Nothing is shown for a word not yet found, so it isn't given away.
+ */
+@Composable
+private fun Progress(game: GameState?) {
+    val colors = LocalGameColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(progressText(game))
+        game?.nineLetterFound?.forEach { word ->
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.good.copy(alpha = 0.15f))
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                    .semantics(mergeDescendants = true) { contentDescription = "Nine-letter word found: $word" },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(Icons.Default.Check, contentDescription = null, tint = colors.good, modifier = Modifier.size(16.dp))
+                Text(
+                    word,
+                    fontFamily = colors.wordFont,
+                    fontSize = wordSize(20),
+                    fontWeight = FontWeight.Bold,
+                    color = colors.good,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun DailyRow(day: DailyDay, latest: Boolean, current: Boolean, onRestart: () -> Unit, onPlay: () -> Unit) {
     val action = when {
@@ -317,7 +356,7 @@ private fun DailyRow(day: DailyDay, latest: Boolean, current: Boolean, onRestart
     }
     ListItem(
         headlineContent = { Text(if (latest) "Latest · ${day.label}" else day.label) },
-        supportingContent = { Text(progressText(day.game)) },
+        supportingContent = { Progress(day.game) },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Started puzzles can be played again from scratch, e.g. by someone else.
@@ -408,7 +447,7 @@ private fun TargetDailyRow(
     val name = (if (today) "Today" else day.label) + " · ${day.id.title}"
     ListItem(
         headlineContent = { Text(name) },
-        supportingContent = { Text(progressText(game)) },
+        supportingContent = { Progress(game) },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onRestart != null) {

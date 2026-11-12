@@ -80,6 +80,9 @@ data class GameState(
     /** A rarer word: accepted, but not counted. */
     fun isBonus(word: String) = word in puzzle.bonusWords && word !in puzzle.answers
 
+    /** The nine-letter answers the player found (some puzzles have more than one). */
+    val nineLetterFound: List<String> get() = playerWords.filter { it.length == 9 && isCorrect(it) }
+
     /** Counted answers found; bonus words aren't included. */
     val correctCount: Int get() = playerWords.count(::isCorrect)
 

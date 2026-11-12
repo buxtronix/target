@@ -145,4 +145,14 @@ class GameTest {
         assertEquals(6, state.correctCount)
         assertEquals(listOf(0, 0, 0), GameState(puzzle).bonusPerGoal)
     }
+
+    @Test fun nineLetterWordsFound() {
+        // Two nine-letter answers; only counted ones are reported.
+        val puzzle = Puzzle("NORTHWEST", "TSEWHONRT", listOf("NORTH", "WESTNORTH"), bonusWords = setOf("THROWNEST"))
+        assertEquals(emptyList<String>(), GameState(puzzle, playerWords = listOf("NORTH")).nineLetterFound)
+        assertEquals(
+            listOf("WESTNORTH", "NORTHWEST"),
+            GameState(puzzle, playerWords = listOf("WESTNORTH", "THROWNEST", "NORTHWEST", "NORTH")).nineLetterFound,
+        )
+    }
 }
