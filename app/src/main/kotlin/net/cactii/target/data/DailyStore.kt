@@ -21,6 +21,8 @@ class DailyStore(filesDir: File, dirName: String) {
         return if (file.exists()) runCatching { SaveFormat.decode(file.readText()) }.getOrNull() else null
     }
 
+    /** Synchronized for the same reason as SaveStore's writes. */
+    @Synchronized
     fun save(key: String, state: GameState) {
         dir.mkdirs()
         val temp = File(dir, "$key.tmp")

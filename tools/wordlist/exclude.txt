@@ -1,6 +1,6 @@
 # Words removed from the answer lists even though the source database
-# doesn't mark them as vulgar or offensive. One lowercase word per line;
-# lines starting with # are ignored.
+# doesn't mark them as vulgar, offensive or archaic. One lowercase word per
+# line; lines starting with # are ignored.
 #
 # Only slurs and crude slang with no common innocent sense are listed.
 # Words with an ordinary meaning (cock, prick, dyke, chink, bitch, faggot,
@@ -32,3 +32,27 @@ wanked
 wanker
 wanking
 whore
+
+# Archaic spellings and misspellings that ESDB doesn't mark as archaic
+# (its "@" archaic forms, such as HATH and DOTH, are dropped by the generator).
+chaunt
+chaunted
+chaunting
+chaunts
+dieing
+intreat
+intreated
+intreating
+intreats
+partizan
+partizans
+surprize
+surprized
+surprizes
+surprizing
+vizor
+vizors
+wot
+wots
+wotted
+wotting

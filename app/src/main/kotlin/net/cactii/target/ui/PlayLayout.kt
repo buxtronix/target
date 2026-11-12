@@ -181,12 +181,15 @@ fun PlayLayout(
         }
         if (f.timeUp) haptics.big()
     }
-    // When the game ends, show every word, found and missed (not after finding them all).
-    // After a time-out, let the "Time's up!" banner show first.
+    // When the game ends, show every word, found and missed. Let the "Time's up!"
+    // or "Every word found!" celebration play first.
     var wasFinished by remember(game.puzzle) { mutableStateOf(game.finished) }
     LaunchedEffect(game.finished) {
-        if (game.finished && !wasFinished && !game.complete) {
-            if (flash?.timeUp == true) delay(2_200)
+        if (game.finished && !wasFinished) {
+            when {
+                flash?.timeUp == true -> delay(2_200)
+                game.complete -> delay(LAND_MS + 2_000L)
+            }
             showWords = true
         }
         wasFinished = game.finished
@@ -712,7 +715,8 @@ private fun CurrentWordLine(
     var rejected by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<Flash?>(null) }
     LaunchedEffect(flash?.id) {
-        val f = flash ?: return@LaunchedEffect
+        // Time running out has its own banner; nothing to say or shake here.
+        val f = flash?.takeIf { !it.timeUp } ?: return@LaunchedEffect
         message = f
         if (f.kind == Flash.Kind.BAD || f.kind == Flash.Kind.INFO) {
             rejected = f.word

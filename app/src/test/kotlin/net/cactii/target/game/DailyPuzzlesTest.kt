@@ -34,11 +34,11 @@ class DailyPuzzlesTest {
      */
     @Test fun pinnedPuzzlesNeverChange() {
         val expected = mapOf(
-            1 to "PRAGMATIC:4:IGTAMPRAC",
-            11 to "SWINDLING:3:INLINGDSW",
-            500 to "EXOSPHERE:2:EEESOPRHX",
-            5000 to "APOPTOTIC:4:CIPPTATOO",
-            20000 to "KNIGHTING:2:IGNGITKNH",
+            1 to "PRESBYTER:1:EBTSRPEYR",
+            11 to "BACKLIGHT:8:CGLITHKBA",
+            500 to "RELATABLE:0:EBEARTLAL",
+            5000 to "PREBIOTIC:8:ITBRCPOEI",
+            20000 to "GENERALLY:8:ALENYRGLE",
         )
         for ((number, pinned) in expected) {
             val pick = DailyPuzzles.pick(DailyId(number), pools)

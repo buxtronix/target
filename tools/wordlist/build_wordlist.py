@@ -68,6 +68,12 @@ EXCLUDED_POS_CLASSES = {"abbr", "abbr?"}
 EXCLUDED_USAGE = {"offensive-1", "offensive-2", "vulgar-1", "vulgar-3", "nonstandard"}
 # Only uncategorised words: no "hacker" slang, roman numerals and so on.
 ALLOWED_CATEGORIES = {""}
+# Entry ranks: "@" marks an archaic form (HATH, DOTH, SHALT) and "!" a form
+# that is "nearly non-existent" (AXEMEN); rows with either are ignored.
+# "-" marks a "significantly less common form" (LITTLER, MOMENTA): such rows
+# can make a word a bonus word, never a counted one.
+IGNORED_RANKS = {"@", "!"}
+UNCOMMON_RANK = "-"
 
 WORD_RE = re.compile(r"^[a-z]+$")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -131,7 +137,7 @@ def read_word_file(name):
         return {line.strip() for line in f if line.strip() and not line.startswith("#")}
 
 
-def select(rows, dialect, max_size, max_variant, excluded, included):
+def select(rows, dialect, max_size, max_variant, excluded, included, skip_uncommon=False):
     """Words for one dialect.
 
     A word ending in s is left out when it is most commonly a noun plural: its
@@ -140,6 +146,9 @@ def select(rows, dialect, max_size, max_variant, excluded, included):
     are the main spelling (variant level 0-1) and not marked uncommon,
     infrequent or archaic. Ties keep the word. Words in include.txt skip this
     rule, but still have to pass every other filter.
+
+    Rows ranked archaic or nearly non-existent are ignored, as are rows ranked
+    uncommon when skip_uncommon is set.
     """
     spellings, regions = dialect["spellings"], dialect["regions"]
     plural = collections.defaultdict(lambda: 999)
@@ -147,6 +156,8 @@ def select(rows, dialect, max_size, max_variant, excluded, included):
     seen = set()
     for word, size, spelling, level, pos, region, rank in rows:
         if size > max_size or level > max_variant or region not in regions:
+            continue
+        if rank in IGNORED_RANKS or (skip_uncommon and rank == UNCOMMON_RANK):
             continue
         if spelling not in spellings and not (
             dialect["oxford_non_ize"] and spelling == "Z" and not IZE_RE.search(word)
@@ -225,8 +236,8 @@ def main():
     accepted = {d: select(rows, cfg, ANSWER_MAX_SIZE, ANSWER_MAX_VARIANT, excluded, included)
                 for d, cfg in DIALECTS.items()}
     # Counted answers: the commoner words. The rest of the accepted words are bonus words.
-    answers = {d: select(rows, cfg, COUNTED_MAX_SIZE, ANSWER_MAX_VARIANT, excluded, included) & accepted[d]
-               for d, cfg in DIALECTS.items()}
+    answers = {d: select(rows, cfg, COUNTED_MAX_SIZE, ANSWER_MAX_VARIANT, excluded, included, skip_uncommon=True)
+               & accepted[d] for d, cfg in DIALECTS.items()}
     bonus = {d: accepted[d] - answers[d] for d in DIALECTS}
     nine = {d: {w for w in select(rows, cfg, NINE_MAX_SIZE, NINE_MAX_VARIANT, excluded, included) if len(w) == 9}
             for d, cfg in DIALECTS.items()}

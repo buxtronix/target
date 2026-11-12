@@ -49,6 +49,10 @@ class SaveStore(private val dir: File) {
         null
     }
 
+    // Synchronized: the view model saves on a background queue, but its final
+    // save when the app closes runs on the main thread. Both write the same
+    // temporary file, so they must not overlap; the final save waits its turn.
+    @Synchronized
     private fun write(file: File, state: GameState) {
         try {
             // Write then rename, so a crash mid-save can't corrupt the game.
