@@ -86,6 +86,29 @@ data class GameState(
     /** Bonus words found, in the order found. */
     val bonusFound: List<String> get() = playerWords.filter(::isBonus)
 
+    /**
+     * For each goal in [Puzzle.targets], how many bonus words were found while
+     * it was the goal being worked towards. Bonus words never move a goal on;
+     * this just shows them against the goal they were found during.
+     */
+    val bonusPerGoal: List<Int>
+        get() {
+            val targets = puzzle.targets
+            val perGoal = IntArray(targets.size)
+            if (targets.isEmpty()) return emptyList()
+            var counted = 0
+            for (word in playerWords) {
+                when {
+                    isCorrect(word) -> counted++
+                    isBonus(word) -> {
+                        val goal = targets.indexOfFirst { counted < it.words }.takeIf { it >= 0 } ?: targets.lastIndex
+                        perGoal[goal]++
+                    }
+                }
+            }
+            return perGoal.toList()
+        }
+
     /** Bonus words the player didn't find, in dictionary order. */
     val missedBonus: List<String>
         get() {

@@ -189,7 +189,7 @@ fun PlayLayout(
         wasFinished = game.finished
     }
 
-    val goals: @Composable (Modifier) -> Unit = { m -> GoalGauges(targets, shownCount, anchors, m) }
+    val goals: @Composable (Modifier) -> Unit = { m -> GoalGauges(targets, shownCount, game.bonusPerGoal, anchors, m) }
     val words: @Composable (Modifier) -> Unit = { m ->
         WordArea(game, settings.showIncorrectWords, onClick = { showWords = true }, modifier = m)
     }
@@ -308,7 +308,7 @@ fun PlayLayout(
 // ---- Goals ----
 
 @Composable
-private fun GoalGauges(targets: List<Target>, count: Int, anchors: Anchors, modifier: Modifier) {
+private fun GoalGauges(targets: List<Target>, count: Int, bonus: List<Int>, anchors: Anchors, modifier: Modifier) {
     val active = activeGoal(targets, count)
     Row(modifier, horizontalArrangement = Arrangement.SpaceEvenly) {
         targets.forEachIndexed { i, target ->
@@ -321,6 +321,7 @@ private fun GoalGauges(targets: List<Target>, count: Int, anchors: Anchors, modi
             }
             Gauge(
                 target, count, fraction, reached, active = i == active && !reached,
+                bonus = bonus.getOrElse(i) { 0 },
                 modifier = Modifier.weight(1f),
                 onCentre = { anchors.gauges[i] = it },
             )
@@ -335,6 +336,7 @@ private fun Gauge(
     fraction: Float,
     reached: Boolean,
     active: Boolean,
+    bonus: Int,
     modifier: Modifier,
     onCentre: (Offset) -> Unit,
 ) {
@@ -354,7 +356,8 @@ private fun Gauge(
     val track = colors.gaugeTrack
     Column(
         modifier.semantics {
-            contentDescription = "${target.label}: ${target.words} words" + if (reached) ", reached" else ""
+            contentDescription = "${target.label}: ${target.words} words" + (if (reached) ", reached" else "") +
+                (if (bonus > 0) ", $bonus bonus word${if (bonus == 1) "" else "s"}" else "")
         },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -410,6 +413,8 @@ private fun Gauge(
                     else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
                 )
             }
+            // Bonus words found while working towards this goal: shown, not counted.
+            if (bonus > 0) BonusBadge(bonus, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = 4.dp))
         }
         Spacer(Modifier.height(4.dp))
         Text(
@@ -419,6 +424,33 @@ private fun Gauge(
             color = if (reached) colors.good else MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
         )
+    }
+}
+
+/** A small gold "★N" on a goal ring, with a pop each time N goes up. */
+@Composable
+private fun BonusBadge(bonus: Int, modifier: Modifier) {
+    val colors = LocalGameColors.current
+    val pop = remember { Animatable(1f) }
+    var last by remember { mutableIntStateOf(bonus) }
+    LaunchedEffect(bonus) {
+        if (bonus > last) {
+            pop.animateTo(1.5f, tween(150))
+            pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+        }
+        last = bonus
+    }
+    Box(
+        modifier
+            .scale(pop.value)
+            .height(20.dp)
+            .widthIn(min = 20.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.bonus)
+            .padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("★$bonus", color = colors.onBonus, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 

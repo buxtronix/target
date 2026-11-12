@@ -132,4 +132,17 @@ class GameTest {
         assertEquals(emptyList<String>(), done.first.missedBonus)
         assertEquals(listOf("THROWN"), GameState.start(puzzle, false).copy(finished = true).missedBonus)
     }
+
+    @Test fun bonusWordsAreShownAgainstTheGoalTheyWereFoundDuring() {
+        // Eight answers plus the nine-letter word: goals at 4, 6 and 9.
+        val answers = listOf("A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8")
+        val puzzle = Puzzle("NORTHWEST", "TSEWHONRT", answers, bonusWords = setOf("B1", "B2", "B3", "B4"))
+        assertEquals(listOf(4, 6, 9), puzzle.targets.map { it.words })
+        val words = listOf("B1", "A1", "A2", "B2", "A3", "A4", "B3", "WRONG", "A5", "A6", "B4")
+        val state = GameState(puzzle, playerWords = words)
+        // B1 and B2 before Good (4), B3 on the way to Very good (6), B4 towards Excellent.
+        assertEquals(listOf(2, 1, 1), state.bonusPerGoal)
+        assertEquals(6, state.correctCount)
+        assertEquals(listOf(0, 0, 0), GameState(puzzle).bonusPerGoal)
+    }
 }
