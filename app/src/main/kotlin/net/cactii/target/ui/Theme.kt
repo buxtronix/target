@@ -21,10 +21,16 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 import net.cactii.target.R
 
-/** The hand-written font used for words, as in the original game. */
+/** The hand-written font used for words in the Newspaper theme, as in the original game. */
 val Handwriting = FontFamily(Font(R.font.handwriting))
+
+/** A size for the theme's word font: [handwritingSp] at the handwriting's scale. */
+@Composable
+fun wordSize(handwritingSp: Int): TextUnit = (handwritingSp * LocalGameColors.current.wordScale).sp
 
 /** The three looks the app can take. */
 enum class AppStyle {
@@ -44,6 +50,10 @@ data class GameColors(
     val dark: Boolean,
     /** Draw the paper texture behind everything. */
     val paper: Boolean,
+    /** The font for words: the player's, the word being built, the word lists. */
+    val wordFont: FontFamily,
+    /** Sizes for [wordFont] are given for the handwriting; other fonts look bigger and are scaled by this. */
+    val wordScale: Float,
     /** Correct words, reached goals. */
     val good: Color,
     /** Text and icons drawn on [good]. */
@@ -92,6 +102,8 @@ private object Newsprint {
 private val NewspaperGame = GameColors(
     dark = false,
     paper = true,
+    wordFont = Handwriting,
+    wordScale = 1f,
     good = Newsprint.green,
     onGood = Newsprint.sheet,
     bad = Newsprint.red,
@@ -156,6 +168,8 @@ private object Clean {
 private val LightGame = GameColors(
     dark = false,
     paper = false,
+    wordFont = FontFamily.SansSerif,
+    wordScale = 0.8f,
     good = Clean.green,
     onGood = Clean.white,
     bad = Clean.red,
@@ -220,6 +234,8 @@ private object Night {
 private val DarkGame = GameColors(
     dark = true,
     paper = false,
+    wordFont = FontFamily.SansSerif,
+    wordScale = 0.8f,
     good = Night.green,
     onGood = Color(0xFF0C2615),
     bad = Night.red,

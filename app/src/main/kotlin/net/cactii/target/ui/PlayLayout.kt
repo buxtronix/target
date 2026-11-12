@@ -597,8 +597,8 @@ private fun WordChip(word: String, kind: WordKind, newest: Boolean) {
     }
     Text(
         if (kind == WordKind.BONUS) "★$word" else word,
-        fontFamily = Handwriting,
-        fontSize = 20.sp,
+        fontFamily = LocalGameColors.current.wordFont,
+        fontSize = wordSize(20),
         maxLines = 1,
         softWrap = false,
         fontWeight = if (newest) FontWeight.Bold else null,
@@ -744,8 +744,8 @@ private fun CurrentWordLine(
         ) {
             Text(
                 shownWord.ifEmpty { resting },
-                fontFamily = Handwriting,
-                fontSize = 36.sp,
+                fontFamily = LocalGameColors.current.wordFont,
+                fontSize = wordSize(36),
                 maxLines = 1,
                 softWrap = false,
                 // A word already in the list is dimmed while it's being typed.
@@ -875,8 +875,8 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
             )
             Text(
                 word,
-                fontFamily = Handwriting,
-                fontSize = 36.sp,
+                fontFamily = LocalGameColors.current.wordFont,
+                fontSize = wordSize(36),
                 color = LocalGameColors.current.good,
                 maxLines = 1,
                 softWrap = false,
@@ -969,8 +969,8 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                 ) {
                     Text(
                         bannerText,
-                        fontFamily = Handwriting,
-                        fontSize = 28.sp,
+                        fontFamily = LocalGameColors.current.wordFont,
+                        fontSize = wordSize(28),
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),

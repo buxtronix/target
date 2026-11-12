@@ -26,17 +26,20 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,6 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -180,10 +184,9 @@ fun WordList(
     game: GameState,
     onWordClick: (String) -> Unit,
     modifier: Modifier = Modifier,
-    columnWidth: Dp = 0.dp,
 ) {
     val colors = LocalGameColors.current
-    val state = rememberLazyListState()
+    val state = rememberLazyGridState()
     val words = remember(game.playerWords, game.puzzle) { game.playerWords.filterNot(game::isBonus).sorted() }
     val bonus = remember(game.playerWords, game.puzzle) { game.bonusFound.sorted() }
     val missed = remember(game.finished, game.playerWords, game.puzzle) {
@@ -198,10 +201,14 @@ fun WordList(
             state.animateScrollToItem(words.size + 1 + if (bonus.isEmpty()) 0 else bonus.size + 1)
         }
     }
-    LazyColumn(modifier, state = state) {
-        item { ListHeader("YOUR WORDS (${game.correctCount})") }
+    // As many columns as fit, so short words don't leave most of the width empty:
+    // wide enough for a nine-letter word in the theme's word font.
+    val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+    val columnWidth = if (colors.wordFont == Handwriting) 128.dp else 112.dp
+    LazyVerticalGrid(GridCells.Adaptive(minSize = columnWidth), modifier, state = state) {
+        item(span = full) { ListHeader("YOUR WORDS (${game.correctCount})") }
         if (words.isEmpty()) {
-            item {
+            item(span = full) {
                 Text(
                     "Tap letters, then Submit.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -221,13 +228,13 @@ fun WordList(
             )
         }
         if (bonus.isNotEmpty()) {
-            item { ListHeader("★ BONUS WORDS (${bonus.size}) · NOT COUNTED") }
+            item(span = full) { ListHeader("★ BONUS WORDS (${bonus.size}) · NOT COUNTED") }
             items(bonus, key = { "b:$it" }) { word ->
                 WordRow(word, colors.bonus, strike = false, description = "$word, bonus word") { onWordClick(word) }
             }
         }
         if (missed.isNotEmpty()) {
-            item { ListHeader("MISSED WORDS (${missed.size})") }
+            item(span = full) { ListHeader("MISSED WORDS (${missed.size})") }
             items(missed, key = { "m:$it" }) { word ->
                 WordRow(word, MaterialTheme.colorScheme.onSurface, strike = false, description = word) {
                     onWordClick(word)
@@ -235,7 +242,7 @@ fun WordList(
             }
         }
         if (missedBonus.isNotEmpty()) {
-            item { ListHeader("★ BONUS WORDS YOU COULD HAVE FOUND (${missedBonus.size})") }
+            item(span = full) { ListHeader("★ BONUS WORDS YOU COULD HAVE FOUND (${missedBonus.size})") }
             items(missedBonus, key = { "mb:$it" }) { word ->
                 WordRow(
                     word, colors.bonus.copy(alpha = 0.75f), strike = false, description = "$word, bonus word",
@@ -264,14 +271,17 @@ private fun ListHeader(text: String) {
 private fun WordRow(word: String, color: Color, strike: Boolean, description: String, onClick: () -> Unit) {
     Text(
         word,
-        fontFamily = Handwriting,
-        fontSize = 22.sp,
+        fontFamily = LocalGameColors.current.wordFont,
+        fontSize = wordSize(22),
         color = color,
         textDecoration = if (strike) TextDecoration.LineThrough else null,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClickLabel = "Look up definition", onClick = onClick)
             .semantics { contentDescription = description }
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
     )
 }
