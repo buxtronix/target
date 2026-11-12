@@ -59,7 +59,13 @@ import kotlin.math.roundToInt
  * [tourTarget], and is skipped when that part isn't on screen (no timer in an
  * untimed game, say).
  */
-enum class TourStep(val title: String, val text: String, val target: Boolean = true) {
+enum class TourStep(
+    val title: String,
+    val text: String,
+    val target: Boolean = true,
+    /** The stop whose target this one highlights, if it shares one. */
+    private val sharesTargetOf: TourStep? = null,
+) {
     WELCOME(
         "Welcome to Target",
         "Make as many words as you can from nine letters. This quick tour shows you how.",
@@ -75,16 +81,22 @@ enum class TourStep(val title: String, val text: String, val target: Boolean = t
         "Shuffle mixes up the letters. Delete removes the last letter. The tick enters your word.",
     ),
     WORD_LINE("Your word", "The word you are making shows here."),
-    GOALS(
-        "Goals",
-        "Each ring fills up as you find words. Fill the last ring by finding every word. " +
-            "Some rare words are bonus words. A gold star counts them. They don't fill the rings.",
+    GOALS("Goals", "Each ring fills up as you find words. Fill the last ring by finding every word."),
+    BONUS(
+        "Bonus words",
+        "Some rare words are bonus words. When you find one, a gold star appears on the ring. " +
+            "Bonus words don't fill the rings.",
+        sharesTargetOf = GOALS,
     ),
     LENGTHS("Word lengths", "This shows how many words there are of each length. It fills up as you find them."),
     WORDS("Your words", "The words you find go here. Tap to see them all. Then tap a word to see what it means."),
     TIMER("The clock", "Each word you find adds time. The game ends when the time runs out."),
     FINISH("Finish", "Tap the flag when you are done. You'll see the words you missed."),
     MENU("Menu", "Start a new game here. You'll also find options and help."),
+    ;
+
+    /** The stop whose registered target this one highlights. */
+    val anchor: TourStep get() = sharesTargetOf ?: this
 }
 
 /** Where each tour target is on screen, in root coordinates. */
@@ -109,7 +121,7 @@ fun Modifier.tourTarget(step: TourStep): Modifier = composed {
 fun TourOverlay(targets: TourTargets, onDone: () -> Unit) {
     val density = LocalDensity.current
     var current by rememberSaveable { mutableStateOf(TourStep.WELCOME) }
-    val steps = TourStep.entries.filter { !it.target || it in targets.bounds }
+    val steps = TourStep.entries.filter { !it.target || it.anchor in targets.bounds }
     val step = current.takeIf { it in steps } ?: steps.firstOrNull { it.ordinal > current.ordinal } ?: steps.last()
     val index = steps.indexOf(step)
     fun next() = if (index < steps.lastIndex) current = steps[index + 1] else onDone()
@@ -118,7 +130,7 @@ fun TourOverlay(targets: TourTargets, onDone: () -> Unit) {
 
     var origin by remember { mutableStateOf(Offset.Zero) }
     val pad = with(density) { 8.dp.toPx() }
-    val target = targets.bounds[step]?.translate(-origin)?.inflate(pad)
+    val target = targets.bounds[step.anchor]?.translate(-origin)?.inflate(pad)
     // The cut-out glides between targets; with no target it shrinks to nothing in the middle.
     Box(
         Modifier
