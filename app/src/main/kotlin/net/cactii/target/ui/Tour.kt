@@ -78,8 +78,9 @@ enum class TourStep(val title: String, val text: String, val target: Boolean = t
     WORD_LINE("Your word", "The word you're building shows here, with a note if you've tried it already."),
     GOALS(
         "Goals",
-        "Goals to reach, each ring filling as you find words; the last means you found them all. A gold ★ on " +
-            "a ring counts the bonus words found on the way: rarer words that are accepted but never counted.",
+        "Goals to reach. Each ring fills as you find words, and the last means you found them all. A gold ★ " +
+            "on a ring counts the bonus words found on the way: rarer words that are accepted but don't count " +
+            "towards the goals.",
     ),
     LENGTHS("Words by length", "How many words there are of each length, filling in as you find them."),
     WORDS("Your words", "Everything you've found, newest first. Tap here for the full list, and tap a word for its meaning."),
