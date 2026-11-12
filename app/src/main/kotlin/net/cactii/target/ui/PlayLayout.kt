@@ -195,7 +195,26 @@ fun PlayLayout(
         wasFinished = game.finished
     }
 
-    val goals: @Composable (Modifier) -> Unit = { m -> GoalGauges(targets, shownCount, game.bonusPerGoal, anchors, m.tourTarget(TourStep.GOALS)) }
+    val goals: @Composable (Modifier) -> Unit = { m ->
+        // While the tour explains the goals, show example progress if there's none yet:
+        // the first goal reached and the next part-filled, then bonus stars on them.
+        val showing = LocalTourTargets.current?.showing
+        val explaining = showing == TourStep.GOALS || showing == TourStep.BONUS
+        val count = if (explaining && game.correctCount == 0 && targets.size >= 2) {
+            targets[0].words + (targets[1].words - targets[0].words) / 2
+        } else {
+            shownCount
+        }
+        val active = activeGoal(targets, count)
+        val bonus = game.bonusPerGoal.let { real ->
+            if (showing == TourStep.BONUS && real.all { it == 0 }) {
+                List(targets.size) { i -> if (i < active) 1 else if (i == active) 2 else 0 }
+            } else {
+                real
+            }
+        }
+        GoalGauges(targets, count, bonus, anchors, m.tourTarget(TourStep.GOALS))
+    }
     val words: @Composable (Modifier) -> Unit = { m ->
         WordArea(game, settings.showIncorrectWords, onClick = { showWords = true }, modifier = m.tourTarget(TourStep.WORDS))
     }
