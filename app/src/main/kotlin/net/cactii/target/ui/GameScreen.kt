@@ -85,8 +85,6 @@ class GameActions(
     val define: (String) -> Unit,
     /** Starts the current newspaper or daily puzzle again from scratch. */
     val restart: () -> Unit,
-    /** Shows the tour of the game screen (offered in debug builds). */
-    val tour: () -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -166,10 +164,6 @@ private fun GameScreenContent(state: GameUiState, settings: Settings, onMessageS
                                 DropdownMenuItem({ Text("Saved games") }, { menuOpen = false; actions.savedGames() })
                                 DropdownMenuItem({ Text("Options") }, { menuOpen = false; actions.options() })
                                 DropdownMenuItem({ Text("Help") }, { menuOpen = false; actions.help() })
-                                // For testing: the tour on demand. Players get it from Help.
-                                if (isDebuggable(context)) {
-                                    DropdownMenuItem({ Text("Show tour (debug)") }, { menuOpen = false; actions.tour() })
-                                }
                             }
                         }
                     },
@@ -276,10 +270,6 @@ fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit
         },
     )
 }
-
-/** Whether this is a debug build (the menu then offers developer extras). */
-fun isDebuggable(context: Context): Boolean =
-    (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
 private val CHANGES = listOf(
     "v2.0" to "Rebuilt for modern Android: new look, dark mode, landscape and tablet layouts, and a proper menu bar. " +

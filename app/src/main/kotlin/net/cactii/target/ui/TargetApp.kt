@@ -96,7 +96,6 @@ fun TargetApp(vm: GameViewModel) {
                     help = { showHelp = true },
                     define = { nav.navigate(Routes.define(it)) },
                     restart = vm::restartCurrent,
-                    tour = { tourOpen = true },
                 ),
                 showTour = tourOpen,
                 onTourDone = { tourOpen = false; vm.settings.setTourSeen(true) },
