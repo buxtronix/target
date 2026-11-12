@@ -2,6 +2,9 @@ package net.cactii.target.ui
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,7 +18,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Shuffle
@@ -25,6 +31,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +53,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -228,47 +237,72 @@ fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit
         onDismissRequest = onDismiss,
         title = { Text("How to play") },
         text = {
-            ScrollingText(
-                listOf(
-                    "Your goal" to "How many words of four letters or more can you make from the letters in the grid?\n\n" +
-                        "Each letter can only be used once, and each word must contain the centre letter. " +
-                        "Every puzzle has at least one nine-letter word.\n\n" +
-                        "No plurals ending in 's', no foreign words, no words with an initial capital, no hyphenated words.",
-                    "Bonus words" to "Rarer words are accepted as ★ bonus words. They don't count towards the goals or " +
-                        "the word count, so you're never marked down for missing them. Bonus words you didn't find are " +
-                        "listed at the end of the game.",
-                    "Daily puzzle" to "A new puzzle every day at midnight, the same for everyone, with about 20 to 40 " +
-                        "words to find and no timer. Share your result from the menu.",
-                    "Playing" to "Tap letters in the grid to make a word, then Submit. The ⌫ button deletes a letter; " +
-                        "hold it to clear the word.\n\n" +
-                        "Tap a word in your list to look up its definition.\n\n" +
-                        "When the timer runs out, the words you missed are shown. In an untimed game, use the flag " +
-                        "button to finish and see how you did.\n\n" +
-                        "Your game is saved whenever you leave the app.",
-                    "Version" to versionName,
-                    "SMH Target Time" to "The newspaper puzzle comes from the Sydney Morning Herald's website " +
-                        "(smh.com.au), using its word list and targets. The latest puzzle and the past week are available; " +
-                        "each is downloaded when you first open it. There's no timer.",
-                    "Privacy" to "This app does not collect or transmit any personal data. It downloads newspaper puzzles " +
-                        "from smh.com.au and looks up definitions on dict.org.",
-                    "Licence" to "GNU General Public License v3\nhttps://www.gnu.org/licenses/gpl-3.0.en.html",
-                    "Word list" to "Built from the English Speller Database (github.com/en-wl/wordlist), " +
-                        "which credits Alan Beale's 12dicts and ENABLE2K lists.\n\n" +
-                        "Copyright 2000-2026 by Kevin Atkinson" + "\n\n" +
-                        "Permission to use, copy, modify, distribute, and sell any part of the English Speller Database (ESDB, previously known as SCOWLv2), or word lists created from it, is hereby granted without fee, provided that the above copyright notice appears in all copies and that both the above copyright notice and this notice appear in supporting documentation. Kevin Atkinson makes no representations about the suitability of this database for any purpose. It is provided \"as is\" without express or implied warranty.",
-                    "Project" to "https://github.com/buxtronix/target",
-                    "Author" to "Ben Buxton",
-                ),
-            )
-        },
-        confirmButton = { TextButton(onDismiss) { Text("Close") } },
-        dismissButton = {
-            Row {
-                onTour?.let { TextButton(it) { Text("Take the tour") } }
-                TextButton(onChanges) { Text("What's new") }
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Make as many words as you can from the nine letters. Every word must use the middle letter. " +
+                        "Words need at least four letters. Use each letter only once.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "No plurals ending in S, no names and no hyphenated words.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (onTour != null) {
+                    FilledTonalButton(onClick = onTour, modifier = Modifier.fillMaxWidth()) { Text("Take the tour") }
+                }
+                Column {
+                    HelpSection("Game types") {
+                        "Daily puzzle: a new puzzle every day, the same for everyone.\n\n" +
+                            "Random puzzle: choose how many words to find. You can play against the clock.\n\n" +
+                            "SMH Target Time: the Sydney Morning Herald's puzzle, downloaded from smh.com.au. " +
+                            "It uses the paper's own word list and goals."
+                    }
+                    HelpSection("Privacy") {
+                        "This app doesn't collect or send any personal data. It downloads SMH puzzles from " +
+                            "smh.com.au and looks up definitions on dict.org."
+                    }
+                    HelpSection("Word list") {
+                        "Built from the English Speller Database (github.com/en-wl/wordlist), " +
+                            "which credits Alan Beale's 12dicts and ENABLE2K lists.\n\n" +
+                            "Copyright 2000-2026 by Kevin Atkinson\n\n" +
+                            "Permission to use, copy, modify, distribute, and sell any part of the English Speller Database (ESDB, previously known as SCOWLv2), or word lists created from it, is hereby granted without fee, provided that the above copyright notice appears in all copies and that both the above copyright notice and this notice appear in supporting documentation. Kevin Atkinson makes no representations about the suitability of this database for any purpose. It is provided \"as is\" without express or implied warranty."
+                    }
+                    HelpSection("About") {
+                        "Version $versionName\n" +
+                            "By Ben Buxton\n" +
+                            "https://github.com/buxtronix/target\n\n" +
+                            "Licensed under the GNU General Public License v3:\n" +
+                            "https://www.gnu.org/licenses/gpl-3.0.en.html"
+                    }
+                }
             }
         },
+        confirmButton = { TextButton(onDismiss) { Text("Close") } },
+        dismissButton = { TextButton(onChanges) { Text("What's new") } },
     )
+}
+
+/** A section of Help that opens when tapped, for things most players won't need. */
+@Composable
+private fun HelpSection(title: String, body: () -> String) {
+    var open by rememberSaveable(title) { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
+    Column {
+        HorizontalDivider()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClickLabel = if (open) "Close $title" else "Open $title") { open = !open }
+                .padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.rotate(turn))
+        }
+        AnimatedVisibility(open) {
+            Text(body(), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 12.dp))
+        }
+    }
 }
 
 private val CHANGES = listOf(
