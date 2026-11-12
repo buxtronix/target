@@ -102,6 +102,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private var timerJob: Job? = null
     private var gameVisible = false
+    private var tourOpen = false
 
     init {
         viewModelScope.launch {
@@ -330,9 +331,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (!visible) save()
     }
 
+    /** The clock stops while the tour covers the game. */
+    fun setTourOpen(open: Boolean) {
+        tourOpen = open
+        updateTimer()
+    }
+
     private fun updateTimer() {
         val game = _state.value.game
-        val shouldRun = gameVisible && game != null && game.timed && !game.finished
+        val shouldRun = gameVisible && !tourOpen && game != null && game.timed && !game.finished
         if (shouldRun == (timerJob?.isActive == true)) return
         timerJob?.cancel()
         timerJob = null

@@ -44,6 +44,7 @@ fun TargetApp(vm: GameViewModel) {
     var showHelp by rememberSaveable { mutableStateOf(false) }
     var showChanges by rememberSaveable { mutableStateOf(false) }
     var openedNewGame by rememberSaveable { mutableStateOf(false) }
+    var tourOpen by rememberSaveable { mutableStateOf(false) }
 
     val packageInfo = remember { context.packageManager.getPackageInfo(context.packageName, 0) }
     // Show what's new once after an update.
@@ -69,6 +70,11 @@ fun TargetApp(vm: GameViewModel) {
 
     NavHost(nav, startDestination = Routes.GAME) {
         composable(Routes.GAME) {
+            // First time a game is on screen, show the tour.
+            LaunchedEffect(state.loading, state.game != null, settings.tourSeen) {
+                if (!state.loading && state.game != null && !settings.tourSeen) tourOpen = true
+            }
+            LaunchedEffect(tourOpen) { vm.setTourOpen(tourOpen) }
             // The timer runs only while this screen is showing and the app is in front.
             LifecycleResumeEffect(Unit) {
                 vm.setGameVisible(true)
@@ -90,7 +96,10 @@ fun TargetApp(vm: GameViewModel) {
                     help = { showHelp = true },
                     define = { nav.navigate(Routes.define(it)) },
                     restart = vm::restartCurrent,
+                    tour = { tourOpen = true },
                 ),
+                showTour = tourOpen,
+                onTourDone = { tourOpen = false; vm.settings.setTourSeen(true) },
             )
         }
         composable(Routes.NEW_GAME) {
@@ -169,6 +178,8 @@ fun TargetApp(vm: GameViewModel) {
             versionName = packageInfo.versionName.orEmpty(),
             onChanges = { showHelp = false; showChanges = true },
             onDismiss = { showHelp = false },
+            // Offered when there's a game to show it over.
+            onTour = state.game?.let { { showHelp = false; nav.popBackStack(Routes.GAME, inclusive = false); tourOpen = true } },
         )
     }
     if (showChanges) ChangesDialog(onDismiss = { showChanges = false })

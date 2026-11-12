@@ -195,11 +195,11 @@ fun PlayLayout(
         wasFinished = game.finished
     }
 
-    val goals: @Composable (Modifier) -> Unit = { m -> GoalGauges(targets, shownCount, game.bonusPerGoal, anchors, m) }
+    val goals: @Composable (Modifier) -> Unit = { m -> GoalGauges(targets, shownCount, game.bonusPerGoal, anchors, m.tourTarget(TourStep.GOALS)) }
     val words: @Composable (Modifier) -> Unit = { m ->
-        WordArea(game, settings.showIncorrectWords, onClick = { showWords = true }, modifier = m)
+        WordArea(game, settings.showIncorrectWords, onClick = { showWords = true }, modifier = m.tourTarget(TourStep.WORDS))
     }
-    val lengths: @Composable (Modifier) -> Unit = { m -> LengthHints(game, m) }
+    val lengths: @Composable (Modifier) -> Unit = { m -> LengthHints(game, m.tourTarget(TourStep.LENGTHS)) }
     val wordLine: @Composable (Modifier) -> Unit = { m ->
         // A quiet hint as soon as the letters spell a word already in the list.
         val word = state.currentWord
@@ -208,19 +208,19 @@ fun PlayLayout(
             game.isCorrect(word) -> "Already found"
             else -> "Already tried"
         }
-        CurrentWordLine(word, flash, hint, if (state.playing) "" else restingText, anchors, m)
+        CurrentWordLine(word, flash, hint, if (state.playing) "" else restingText, anchors, m.tourTarget(TourStep.WORD_LINE))
     }
     val timer: @Composable (Modifier) -> Unit = { m ->
-        if (game.timed && !game.finished) TimerBar(game, m) else Spacer(m.height(0.dp))
+        if (game.timed && !game.finished) TimerBar(game, m.tourTarget(TourStep.TIMER)) else Spacer(m.height(0.dp))
     }
     val grid: @Composable (Modifier) -> Unit = { m ->
         LetterGrid(
             game.puzzle.letters, state.selection, enabled = state.playing,
-            onTap = { click(); actions.tapLetter(it) }, modifier = m,
+            onTap = { click(); actions.tapLetter(it) }, modifier = m.tourTarget(TourStep.GRID),
         )
     }
     val buttons: @Composable (Modifier) -> Unit = { m ->
-        ActionButtons(state.playing, state.currentWord.isNotEmpty(), click, actions, m)
+        ActionButtons(state.playing, state.currentWord.isNotEmpty(), click, actions, m.tourTarget(TourStep.BUTTONS))
     }
 
     BoxWithConstraints(

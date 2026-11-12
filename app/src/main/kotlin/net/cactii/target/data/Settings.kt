@@ -36,6 +36,8 @@ data class Settings(
     /** Whether words not in the word list stay in the player's list (struck through). */
     val showIncorrectWords: Boolean = true,
     val timedGame: Boolean = true,
+    /** The first-time tour of the game screen has been shown (or skipped). */
+    val tourSeen: Boolean = false,
 )
 
 /**
@@ -62,6 +64,7 @@ class SettingsStore(context: Context) {
             gridOnRight = prefs.getBoolean("grid_right", false),
             showIncorrectWords = prefs.getBoolean("show_incorrect", true),
             timedGame = prefs.getBoolean("timed_game", true),
+            tourSeen = prefs.getBoolean("tour_seen", false),
         )
     }
 
@@ -79,6 +82,7 @@ class SettingsStore(context: Context) {
     fun setGridOnRight(on: Boolean) = edit { putBoolean("grid_right", on) }
     fun setShowIncorrectWords(on: Boolean) = edit { putBoolean("show_incorrect", on) }
     fun setTimedGame(on: Boolean) = edit { putBoolean("timed_game", on) }
+    fun setTourSeen(seen: Boolean) = edit { putBoolean("tour_seen", seen) }
 
     /** Version code last run, used to show the changelog once after an update. */
     var lastVersionSeen: Int

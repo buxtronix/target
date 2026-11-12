@@ -36,6 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,11 +85,31 @@ class GameActions(
     val define: (String) -> Unit,
     /** Starts the current newspaper or daily puzzle again from scratch. */
     val restart: () -> Unit,
+    /** Shows the tour of the game screen (offered in debug builds). */
+    val tour: () -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GameScreen(state: GameUiState, settings: Settings, onMessageShown: () -> Unit, actions: GameActions) {
+fun GameScreen(
+    state: GameUiState,
+    settings: Settings,
+    onMessageShown: () -> Unit,
+    actions: GameActions,
+    showTour: Boolean = false,
+    onTourDone: () -> Unit = {},
+) {
+    val tourTargets = remember { TourTargets() }
+    CompositionLocalProvider(LocalTourTargets provides tourTargets) {
+        GameScreenContent(state, settings, onMessageShown, actions)
+        // The tour only makes sense over a game.
+        if (showTour && state.game != null && !state.loading) TourOverlay(tourTargets, onTourDone)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GameScreenContent(state: GameUiState, settings: Settings, onMessageShown: () -> Unit, actions: GameActions) {
     var menuOpen by remember { mutableStateOf(false) }
     var confirmFinish by remember { mutableStateOf(false) }
     var confirmRestart by remember { mutableStateOf(false) }
@@ -124,11 +145,14 @@ fun GameScreen(state: GameUiState, settings: Settings, onMessageShown: () -> Uni
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                     actions = {
-                        IconButton(onClick = { confirmFinish = true }, enabled = state.playing) {
+                        IconButton(
+                            onClick = { confirmFinish = true }, enabled = state.playing,
+                            modifier = Modifier.tourTarget(TourStep.FINISH),
+                        ) {
                             Icon(Icons.Default.Flag, contentDescription = "Finish and score")
                         }
                         Box {
-                            IconButton(onClick = { menuOpen = true }) {
+                            IconButton(onClick = { menuOpen = true }, modifier = Modifier.tourTarget(TourStep.MENU)) {
                                 Icon(Icons.Default.MoreVert, contentDescription = "More")
                             }
                             DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -142,6 +166,10 @@ fun GameScreen(state: GameUiState, settings: Settings, onMessageShown: () -> Uni
                                 DropdownMenuItem({ Text("Saved games") }, { menuOpen = false; actions.savedGames() })
                                 DropdownMenuItem({ Text("Options") }, { menuOpen = false; actions.options() })
                                 DropdownMenuItem({ Text("Help") }, { menuOpen = false; actions.help() })
+                                // For testing: the tour on demand. Players get it from Help.
+                                if (isDebuggable(context)) {
+                                    DropdownMenuItem({ Text("Show tour (debug)") }, { menuOpen = false; actions.tour() })
+                                }
                             }
                         }
                     },
@@ -201,7 +229,7 @@ private fun restingText(game: GameState): String = when {
 
 /** Shown on the game screen's menu and the new game screen. */
 @Composable
-fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit) {
+fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit, onTour: (() -> Unit)? = null) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("How to play") },
@@ -240,9 +268,18 @@ fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit
             )
         },
         confirmButton = { TextButton(onDismiss) { Text("Close") } },
-        dismissButton = { TextButton(onChanges) { Text("What's new") } },
+        dismissButton = {
+            Row {
+                onTour?.let { TextButton(it) { Text("Take the tour") } }
+                TextButton(onChanges) { Text("What's new") }
+            }
+        },
     )
 }
+
+/** Whether this is a debug build (the menu then offers developer extras). */
+fun isDebuggable(context: Context): Boolean =
+    (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
 private val CHANGES = listOf(
     "v2.0" to "Rebuilt for modern Android: new look, dark mode, landscape and tablet layouts, and a proper menu bar. " +
