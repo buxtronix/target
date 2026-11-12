@@ -112,6 +112,14 @@ private const val HOLD_MS = 500
 private const val FLY_MS = 600
 /** From submitting a correct word to it landing in its goal. */
 private const val LAND_MS = POP_MS + HOLD_MS + FLY_MS
+/** A bonus word's banner shows this long before the word flies to its goal's badge. */
+private const val BONUS_HOLD_MS = 900
+/** The badge updates as the flying word fades into it, before the flight quite ends. */
+private const val BONUS_LAND_MS = BONUS_HOLD_MS + FLY_MS * 3 / 4
+
+/** Where a goal ring's bonus badge sits, relative to the ring's centre. */
+private val BONUS_BADGE_OFFSET_X = 26.dp
+private val BONUS_BADGE_OFFSET_Y = (-18).dp
 
 /** Vibration feedback, if turned on. */
 private class Haptics(private val feedback: HapticFeedback, private val enabled: Boolean) {
@@ -171,6 +179,12 @@ fun PlayLayout(
         if (game.correctCount > shownCount) delay(LAND_MS.toLong())
         shownCount = game.correctCount
     }
+    // Likewise the bonus badges, while a bonus word flies into one.
+    var shownBonus by remember(game.puzzle) { mutableStateOf(game.bonusPerGoal) }
+    LaunchedEffect(game.bonusFound.size) {
+        if (game.bonusFound.size > shownBonus.sum()) delay(BONUS_LAND_MS.toLong())
+        shownBonus = game.bonusPerGoal
+    }
     // Buzz for each submission; a bigger one when a goal is reached, as the word lands.
     LaunchedEffect(flash?.id) {
         val f = flash ?: return@LaunchedEffect
@@ -206,7 +220,7 @@ fun PlayLayout(
             shownCount
         }
         val active = activeGoal(targets, count)
-        val bonus = game.bonusPerGoal.let { real ->
+        val bonus = shownBonus.let { real ->
             if (showing == TourStep.BONUS && real.all { it == 0 }) {
                 List(targets.size) { i -> if (i < active) 1 else if (i == active) 2 else 0 }
             } else {
@@ -890,6 +904,47 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                 flying = null
             }
         }
+        // A bonus word shows in its banner, then flies into the bonus badge of
+        // the goal being worked towards.
+        val bonusFlight = remember { Animatable(0f) }
+        var bonusFlying by remember { mutableStateOf<Pair<String, Int>?>(null) }
+        LaunchedEffect(flash?.id) {
+            val f = flash ?: return@LaunchedEffect
+            if (f.kind == Flash.Kind.BONUS && f.word.isNotEmpty()) {
+                bonusFlight.snapTo(0f)
+                delay(BONUS_HOLD_MS.toLong())
+                bonusFlying = f.word to activeGoal(targets, count)
+                bonusFlight.animateTo(1f, tween(FLY_MS, easing = FastOutSlowInEasing))
+                bonusFlying = null
+            }
+        }
+        bonusFlying?.let { (word, goal) ->
+            val start = anchors.word - anchors.origin
+            val badge = with(density) { Offset(BONUS_BADGE_OFFSET_X.toPx(), BONUS_BADGE_OFFSET_Y.toPx()) }
+            val end = (anchors.gauges[goal]?.plus(badge) ?: anchors.word) - anchors.origin
+            val p = bonusFlight.value
+            val pos = Offset(
+                start.x + (end.x - start.x) * p,
+                start.y + (end.y - start.y) * p - sin(p * Math.PI).toFloat() * with(density) { 40.dp.toPx() },
+            )
+            Text(
+                "★ $word",
+                fontFamily = LocalGameColors.current.wordFont,
+                fontSize = wordSize(28),
+                color = LocalGameColors.current.bonus,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .graphicsLayer {
+                        val s = 1f - 0.85f * p
+                        scaleX = s; scaleY = s
+                        alpha = if (p < 0.7f) 1f else (1f - (p - 0.7f) / 0.3f)
+                        translationX = pos.x - size.width / 2
+                        translationY = pos.y - size.height / 2
+                    },
+            )
+        }
+
         flying?.let { (word, goal) ->
             val lift = with(density) { 6.dp.toPx() } * ((pop.value - 1f) / 0.3f).coerceIn(0f, 1.5f)
             val start = anchors.word - anchors.origin - Offset(0f, lift)
@@ -940,7 +995,8 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                 bannerText = "★ ${f.word} ★"
                 banner = bannerText to f.id
                 burst = Burst(anchors.word - anchors.origin, big = false, id = f.id)
-                delay(1500)
+                // The banner gives way as the word flies off to its badge.
+                delay(BONUS_HOLD_MS.toLong())
                 if (banner?.second == f.id) banner = null
                 return@LaunchedEffect
             }
