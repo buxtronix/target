@@ -62,39 +62,29 @@ import kotlin.math.roundToInt
 enum class TourStep(val title: String, val text: String, val target: Boolean = true) {
     WELCOME(
         "Welcome to Target",
-        "Make as many words as you can from the nine letters. Here's a quick look around.",
+        "Make as many words as you can from nine letters. This quick tour shows you how.",
         target = false,
     ),
     GRID(
         "The letters",
-        "Tap letters to spell a word. Every word must use the centre letter, each letter only once, " +
-            "and be four letters or more. Every puzzle hides at least one nine-letter word.",
+        "Tap letters to make a word. Every word must use the middle letter. " +
+            "Use each letter only once. Words need at least four letters. One word uses all nine!",
     ),
     BUTTONS(
-        "Shuffle, delete, submit",
-        "Shuffle the outer letters for a fresh look, delete the last letter (hold to clear the word), " +
-            "and submit when your word is ready.",
+        "The buttons",
+        "Shuffle mixes up the letters. Delete removes the last letter. The tick enters your word.",
     ),
-    WORD_LINE("Your word", "The word you're building shows here, with a note if you've tried it already."),
+    WORD_LINE("Your word", "The word you are making shows here."),
     GOALS(
         "Goals",
-        "Goals to reach. Each ring fills as you find words, and the last means you found them all. A gold ★ " +
-            "on a ring counts the bonus words found on the way: rarer words that are accepted but don't count " +
-            "towards the goals.",
+        "Each ring fills up as you find words. Fill the last ring by finding every word. " +
+            "Some rare words are bonus words. A gold star counts them. They don't fill the rings.",
     ),
-    LENGTHS("Words by length", "How many words there are of each length, filling in as you find them."),
-    WORDS(
-        "Your words",
-        "Everything you've found, newest first. Tap here to expand the full list, where you can also tap a word " +
-            "for its definition.",
-    ),
-    TIMER("The clock", "In a timed game every word you find adds time. When it runs out, the game ends."),
-    FINISH("Finish", "Done? The flag ends the game and shows the words you missed."),
-    MENU(
-        "Menu",
-        "Start a new game: today's daily puzzle, a random one, or the SMH puzzle. Saved games, options " +
-            "and help are here too.",
-    ),
+    LENGTHS("Word lengths", "This shows how many words there are of each length. It fills up as you find them."),
+    WORDS("Your words", "The words you find go here. Tap to see them all. Then tap a word to see what it means."),
+    TIMER("The clock", "Each word you find adds time. The game ends when the time runs out."),
+    FINISH("Finish", "Tap the flag when you are done. You'll see the words you missed."),
+    MENU("Menu", "Start a new game here. You'll also find options and help."),
 }
 
 /** Where each tour target is on screen, in root coordinates. */
