@@ -52,10 +52,12 @@ data class GameColors(
     val bad: Color,
     /** Text drawn on [bad]. */
     val onBad: Color,
-    /** Bonus words: accepted, but not counted. */
+    /** Bonus words (accepted, but not counted): text on the page. */
     val bonus: Color,
-    /** Text drawn on [bonus]. */
-    val onBonus: Color,
+    /** Bonus badges and banners: a brighter gold fill. */
+    val bonusFill: Color,
+    /** Text and icons drawn on [bonusFill]. */
+    val onBonusFill: Color,
     val gridLine: Color,
     val letter: Color,
     val centreCell: Color,
@@ -94,8 +96,9 @@ private val NewspaperGame = GameColors(
     onGood = Newsprint.sheet,
     bad = Newsprint.red,
     onBad = Newsprint.sheet,
-    bonus = Color(0xFFA86A10),
-    onBonus = Newsprint.sheet,
+    bonus = Color(0xFF94690A),
+    bonusFill = Color(0xFFE8B931),
+    onBonusFill = Newsprint.ink,
     gridLine = Newsprint.ink,
     letter = Newsprint.ink,
     centreCell = Newsprint.ink,
@@ -157,8 +160,9 @@ private val LightGame = GameColors(
     onGood = Clean.white,
     bad = Clean.red,
     onBad = Clean.white,
-    bonus = Color(0xFFB45309),
-    onBonus = Clean.white,
+    bonus = Color(0xFFA16207),
+    bonusFill = Color(0xFFF6BE34),
+    onBonusFill = Color(0xFF3A2600),
     gridLine = Color(0xFF3A404A),
     letter = Clean.text,
     centreCell = Clean.blue,
@@ -221,7 +225,8 @@ private val DarkGame = GameColors(
     bad = Night.red,
     onBad = Color(0xFF3A0B08),
     bonus = Color(0xFFF2B84B),
-    onBonus = Color(0xFF3A2600),
+    bonusFill = Color(0xFFF2B84B),
+    onBonusFill = Color(0xFF3A2600),
     gridLine = Color(0xFF59606B),
     letter = Night.text,
     centreCell = Night.blue,

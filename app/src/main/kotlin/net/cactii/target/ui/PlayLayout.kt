@@ -40,8 +40,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -84,6 +86,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -446,11 +449,25 @@ private fun BonusBadge(bonus: Int, modifier: Modifier) {
             .height(20.dp)
             .widthIn(min = 20.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(colors.bonus)
-            .padding(horizontal = 4.dp),
+            .background(colors.bonusFill)
+            .padding(horizontal = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text("★$bonus", color = colors.onBonus, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        // An icon rather than a ★ character, which sits low in the font.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+            Icon(Icons.Default.Star, contentDescription = null, tint = colors.onBonusFill, modifier = Modifier.size(11.dp))
+            Text(
+                "$bonus",
+                color = colors.onBonusFill,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                style = LocalTextStyle.current.copy(
+                    lineHeight = 11.sp,
+                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+                ),
+            )
+        }
     }
 }
 
@@ -936,12 +953,12 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                     shape = RoundedCornerShape(20.dp),
                     color = when (bannerKind) {
                         Flash.Kind.BAD -> colors.bad
-                        Flash.Kind.BONUS -> colors.bonus
+                        Flash.Kind.BONUS -> colors.bonusFill
                         else -> colors.good
                     },
                     contentColor = when (bannerKind) {
                         Flash.Kind.BAD -> colors.onBad
-                        Flash.Kind.BONUS -> colors.onBonus
+                        Flash.Kind.BONUS -> colors.onBonusFill
                         else -> colors.onGood
                     },
                     shadowElevation = 8.dp,
