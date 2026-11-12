@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,9 +100,12 @@ enum class TourStep(
     val anchor: TourStep get() = sharesTargetOf ?: this
 }
 
-/** Where each tour target is on screen, in root coordinates. */
+/** Where each tour target is on screen, in root coordinates, and the stop on show. */
 class TourTargets {
     val bounds = mutableStateMapOf<TourStep, Rect>()
+
+    /** The stop the tour is showing, or null when it's closed. */
+    var showing by mutableStateOf<TourStep?>(null)
 }
 
 val LocalTourTargets = staticCompositionLocalOf<TourTargets?> { null }
@@ -124,6 +128,8 @@ fun TourOverlay(targets: TourTargets, onDone: () -> Unit) {
     val steps = TourStep.entries.filter { !it.target || it.anchor in targets.bounds }
     val step = current.takeIf { it in steps } ?: steps.firstOrNull { it.ordinal > current.ordinal } ?: steps.last()
     val index = steps.indexOf(step)
+    LaunchedEffect(step) { targets.showing = step }
+    DisposableEffect(targets) { onDispose { targets.showing = null } }
     fun next() = if (index < steps.lastIndex) current = steps[index + 1] else onDone()
     fun back() { if (index > 0) current = steps[index - 1] }
     BackHandler(onBack = onDone)

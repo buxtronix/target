@@ -208,7 +208,15 @@ fun PlayLayout(
             game.isCorrect(word) -> "Already found"
             else -> "Already tried"
         }
-        CurrentWordLine(word, flash, hint, if (state.playing) "" else restingText, anchors, m.tourTarget(TourStep.WORD_LINE))
+        // While the tour points at the word line, show a word being typed if it's empty: three
+        // letters from the grid with the centre one. Answers have four or more, so it gives none away.
+        val demo = LocalTourTargets.current?.showing == TourStep.WORD_LINE && word.isEmpty()
+        val letters = game.puzzle.letters
+        CurrentWordLine(
+            if (demo) "${letters[0]}${letters[4]}${letters[2]}" else word,
+            flash, hint.takeUnless { demo }, if (state.playing) "" else restingText, anchors,
+            m.tourTarget(TourStep.WORD_LINE),
+        )
     }
     val timer: @Composable (Modifier) -> Unit = { m ->
         if (game.timed && !game.finished) TimerBar(game, m.tourTarget(TourStep.TIMER)) else Spacer(m.height(0.dp))
