@@ -89,7 +89,7 @@ fun TargetApp(vm: GameViewModel) {
                     options = { nav.navigate(Routes.OPTIONS) },
                     help = { showHelp = true },
                     define = { nav.navigate(Routes.define(it)) },
-                    restart = { vm.restartCurrent(settings.timedGame) },
+                    restart = vm::restartCurrent,
                 ),
             )
         }
@@ -116,13 +116,11 @@ fun TargetApp(vm: GameViewModel) {
         composable(Routes.SMH) {
             val daily by vm.daily.collectAsStateWithLifecycle()
             SmhScreen(
-                timed = settings.timedGame,
                 daily = daily,
                 currentDate = state.game?.puzzle?.date,
                 onRefreshDaily = vm::refreshDaily,
-                onTimed = vm.settings::setTimedGame,
-                onPlay = { date, timed -> vm.playDaily(date, timed); nav.popBackStack(Routes.GAME, inclusive = false) },
-                onRestart = { date, timed -> vm.restartDaily(date, timed); nav.popBackStack(Routes.GAME, inclusive = false) },
+                onPlay = { date -> vm.playDaily(date); nav.popBackStack(Routes.GAME, inclusive = false) },
+                onRestart = { date -> vm.restartDaily(date); nav.popBackStack(Routes.GAME, inclusive = false) },
                 onBack = { nav.back() },
             )
         }

@@ -134,13 +134,7 @@ fun progressText(game: GameState?): String = when {
 @Composable
 private fun cardColors() = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
 
-/** The timed-game switch on its own card, for the SMH screen. */
-@Composable
-private fun TimedCard(timed: Boolean, onTimed: (Boolean) -> Unit) {
-    Card(colors = cardColors()) { TimedSwitch(timed, onTimed, Modifier.padding(16.dp)) }
-}
-
-/** The timed-game switch. Daily puzzles are never timed, so it isn't offered for them. */
+/** The timed-game switch. Only random puzzles can be timed; daily and newspaper puzzles never are. */
 @Composable
 private fun TimedSwitch(timed: Boolean, onTimed: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     Row(
@@ -264,13 +258,11 @@ fun NewGameScreen(
 /** The newspaper puzzle: the latest one and the past week, with progress on each. */
 @Composable
 fun SmhScreen(
-    timed: Boolean,
     daily: List<DailyDay>,
     currentDate: String?,
     onRefreshDaily: () -> Unit,
-    onTimed: (Boolean) -> Unit,
-    onPlay: (String, Boolean) -> Unit,
-    onRestart: (String, Boolean) -> Unit,
+    onPlay: (String) -> Unit,
+    onRestart: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     LaunchedEffect(Unit) { onRefreshDaily() }
@@ -279,11 +271,10 @@ fun SmhScreen(
         CenteredColumn(padding) {
             Text(
                 "The Sydney Morning Herald's daily puzzle, with its own word list and targets. " +
-                    "Each day is downloaded from smh.com.au when you first open it.",
+                    "No timer. Each day is downloaded from smh.com.au when you first open it.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TimedCard(timed, onTimed)
             Card(colors = cardColors()) {
                 Column(Modifier.padding(vertical = 8.dp)) {
                     if (daily.isEmpty()) CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
@@ -299,7 +290,7 @@ fun SmhScreen(
                         DailyRow(
                             day, latest = i == 0, current = day.date == currentDate,
                             onRestart = { restartDay = day },
-                        ) { onPlay(day.date, timed) }
+                        ) { onPlay(day.date) }
                     }
                 }
             }
@@ -309,7 +300,7 @@ fun SmhScreen(
         day.game?.let { game ->
             RestartDialog(
                 game,
-                onConfirm = { restartDay = null; onRestart(day.date, timed) },
+                onConfirm = { restartDay = null; onRestart(day.date) },
                 onDismiss = { restartDay = null },
             )
         }

@@ -226,7 +226,7 @@ fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit
                     "Version" to versionName,
                     "SMH Target Time" to "The newspaper puzzle comes from the Sydney Morning Herald's website " +
                         "(smh.com.au), using its word list and targets. The latest puzzle and the past week are available; " +
-                        "each is downloaded when you first open it.",
+                        "each is downloaded when you first open it. There's no timer.",
                     "Privacy" to "This app does not collect or transmit any personal data. It downloads newspaper puzzles " +
                         "from smh.com.au and looks up definitions on dict.org.",
                     "Licence" to "GNU General Public License v3\nhttps://www.gnu.org/licenses/gpl-3.0.en.html",
@@ -296,7 +296,7 @@ private fun ScrollingText(sections: List<Pair<String, String>>) {
     }
 }
 
-/** Confirms starting a newspaper or daily puzzle again. A newspaper puzzle uses the current timed setting. */
+/** Confirms starting a newspaper or daily puzzle again (neither is ever timed). */
 @Composable
 fun RestartDialog(game: GameState, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val found = game.playerWords.size
@@ -305,11 +305,8 @@ fun RestartDialog(game: GameState, onConfirm: () -> Unit, onDismiss: () -> Unit)
         title = { Text("Restart this puzzle?") },
         text = {
             Text(
-                listOfNotNull(
-                    "The $found word${if (found == 1) "" else "s"} entered so far will be cleared.".takeIf { found > 0 },
-                    // Daily puzzles are never timed.
-                    "It starts again using the current timed game setting.".takeIf { DailyId.parse(game.puzzle.source) == null },
-                ).joinToString(" ").ifEmpty { "It starts again from the beginning." },
+                if (found > 0) "The $found word${if (found == 1) "" else "s"} entered so far will be cleared."
+                else "It starts again from the beginning.",
             )
         },
         confirmButton = { TextButton(onConfirm) { Text("Restart") } },
