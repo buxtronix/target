@@ -72,25 +72,27 @@ enum class TourStep(
         "Make as many words as you can from nine letters. This quick tour shows you how.",
         target = false,
     ),
-    GRID(
-        "The letters",
-        "Tap letters to make a word. Every word must use the middle letter. " +
-            "Use each letter only once. Words need at least four letters. One word uses all nine!",
+    GRID("The grid", "Tap letters to make a word. Use each letter only once."),
+    RULES(
+        "Word rules",
+        "Words must be at least 4 letters long and contain the centre letter. " +
+            "No proper nouns or plurals ending in s. Find the 9-letter word!",
+        sharesTargetOf = GRID,
     ),
     WORD_LINE("Your word", "The word you are making shows here."),
     BUTTONS(
         "The buttons",
-        "Shuffle mixes up the grid. Delete removes letters from your word. The tick submits your word.",
+        "Shuffle the grid, delete letters from your word, and submit your word.",
     ),
     GOALS("Goals", "Each ring fills up as you find words. Fill the last ring by finding every word."),
     BONUS(
         "Bonus words",
-        "Some rare words are bonus words. When you find one, a gold star appears on the ring. " +
-            "Bonus words don't fill the rings.",
+        "More obscure words are bonus words. When you find one, a gold star appears on the ring. " +
+            "Bonus words don't count towards goals.",
         sharesTargetOf = GOALS,
     ),
-    LENGTHS("Word lengths", "This shows how many words there are of each length. It fills up as you find them."),
-    WORDS("Your words", "The words you find go here. Tap to see them all. Then tap a word to see what it means."),
+    LENGTHS("Word lengths", "These show how many words there are of each length. They fill up as you find them."),
+    WORDS("Your words", "The words you find go here. Tap to see them all. Then tap a word to see its definition."),
     TIMER("The clock", "Each word you find adds time. The game ends when the time runs out."),
     FINISH("Finish", "Tap the flag when you are done. You'll see the words you missed."),
     MENU("Menu", "Start a new game here. You'll also find options and help."),
