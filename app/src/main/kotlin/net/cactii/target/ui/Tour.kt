@@ -72,10 +72,10 @@ enum class TourStep(
         "Make as many words as you can from nine letters. This quick tour shows you how.",
         target = false,
     ),
-    GRID("The grid", "Tap letters to make a word. Use each letter only once."),
+    GRID("The grid", "Tap letters to make a word. Each word must include the centre letter."),
     RULES(
         "Word rules",
-        "Words must be at least 4 letters long and contain the centre letter. " +
+        "Words must be at least 4 letters long and use each letter at most once. " +
             "No proper nouns or plurals ending in s. Find the 9-letter word!",
         sharesTargetOf = GRID,
     ),
