@@ -114,6 +114,8 @@ fun TargetApp(vm: GameViewModel) {
                 onStart = { d, timed -> vm.newGame(d, timed); nav.popBackStack(Routes.GAME, inclusive = false) },
                 onPlayDaily = { id -> vm.playTargetDaily(id); nav.popBackStack(Routes.GAME, inclusive = false) },
                 onOpenDaily = { nav.navigate(Routes.DAILY) },
+                currentDate = state.game?.puzzle?.date,
+                onPlaySmh = { date -> vm.playDaily(date); nav.popBackStack(Routes.GAME, inclusive = false) },
                 onOpenSmh = { nav.navigate(Routes.SMH) },
                 onBack = { nav.back() },
                 onSavedGames = { nav.navigate(Routes.SAVED) { popUpTo(Routes.GAME) } },

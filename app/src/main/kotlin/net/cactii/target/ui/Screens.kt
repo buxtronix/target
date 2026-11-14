@@ -171,6 +171,8 @@ fun NewGameScreen(
     onStart: (Difficulty, Boolean) -> Unit,
     onPlayDaily: (DailyId) -> Unit,
     onOpenDaily: () -> Unit,
+    currentDate: String?,
+    onPlaySmh: (String) -> Unit,
     onOpenSmh: () -> Unit,
     onBack: () -> Unit,
     onSavedGames: () -> Unit,
@@ -239,18 +241,32 @@ fun NewGameScreen(
                 }
             }
 
-            Card(onClick = onOpenSmh, colors = cardColors()) {
-                ListItem(
-                    headlineContent = { Text(SmhPuzzle.SOURCE_NAME, style = MaterialTheme.typography.titleMedium) },
-                    supportingContent = {
-                        Text(
-                            latest?.let { "Latest: ${it.label} · ${progressText(it.game)}" }
-                                ?: "The Sydney Morning Herald's daily puzzle and the past week",
-                        )
-                    },
-                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
+            // Laid out like the daily puzzle card: the latest day to play, then the past week.
+            Card(colors = cardColors()) {
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    Text(
+                        SmhPuzzle.SOURCE_NAME,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    )
+                    Text(
+                        "The Sydney Morning Herald's puzzle, downloaded from smh.com.au. No timer.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    if (latest == null) CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
+                    latest?.let { day ->
+                        DailyRow(day, latest = true, current = day.date == currentDate) { onPlaySmh(day.date) }
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    ListItem(
+                        headlineContent = { Text("Past week") },
+                        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable(onClick = onOpenSmh),
+                    )
+                }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -347,7 +363,13 @@ private fun Progress(game: GameState?) {
 }
 
 @Composable
-private fun DailyRow(day: DailyDay, latest: Boolean, current: Boolean, onRestart: () -> Unit, onPlay: () -> Unit) {
+private fun DailyRow(
+    day: DailyDay,
+    latest: Boolean,
+    current: Boolean,
+    onRestart: (() -> Unit)? = null,
+    onPlay: () -> Unit,
+) {
     val action = when {
         current -> "Playing"
         day.game == null -> "Play"
@@ -360,13 +382,13 @@ private fun DailyRow(day: DailyDay, latest: Boolean, current: Boolean, onRestart
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Started puzzles can be played again from scratch, e.g. by someone else.
-                if (day.game != null) {
+                if (day.game != null && onRestart != null) {
                     IconButton(onClick = onRestart) {
                         Icon(Icons.Default.Replay, contentDescription = "Restart ${day.label}")
                     }
                 }
                 if (latest) {
-                    Button(onClick = onPlay) { Text(action) }
+                    FilledTonalButton(onClick = onPlay) { Text(action) }
                 } else {
                     Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
