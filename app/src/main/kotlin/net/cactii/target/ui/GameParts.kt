@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -166,6 +167,32 @@ fun TimerBar(game: GameState, modifier: Modifier = Modifier) {
     }
 }
 
+/** A found nine-letter word: a tick and the word in green on a green tint. */
+@Composable
+fun NineLetterChip(word: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    val colors = LocalGameColors.current
+    Row(
+        modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(colors.good.copy(alpha = 0.15f))
+            .then(if (onClick != null) Modifier.clickable(onClickLabel = "Look up definition", onClick = onClick) else Modifier)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "Nine-letter word found: $word" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(Icons.Default.Check, contentDescription = null, tint = colors.good, modifier = Modifier.size(16.dp))
+        Text(
+            word,
+            fontFamily = colors.wordFont,
+            fontSize = wordSize(20),
+            fontWeight = FontWeight.Bold,
+            color = colors.good,
+            maxLines = 1,
+        )
+    }
+}
+
 /** How a word the player entered is shown. */
 enum class WordKind { COUNTED, BONUS, WRONG }
 
@@ -187,7 +214,11 @@ fun WordList(
 ) {
     val colors = LocalGameColors.current
     val state = rememberLazyGridState()
-    val words = remember(game.playerWords, game.puzzle) { game.playerWords.filterNot(game::isBonus).sorted() }
+    // A found nine-letter word goes first, on a line of its own; the rest in columns.
+    val nine = remember(game.playerWords, game.puzzle) { game.nineLetterFound }
+    val words = remember(game.playerWords, game.puzzle) {
+        game.playerWords.filterNot { game.isBonus(it) || it in nine }.sorted()
+    }
     val bonus = remember(game.playerWords, game.puzzle) { game.bonusFound.sorted() }
     val missed = remember(game.finished, game.playerWords, game.puzzle) {
         if (game.finished) game.missedWords else emptyList()
@@ -198,7 +229,7 @@ fun WordList(
     // Scroll to the missed words when the game ends.
     LaunchedEffect(game.finished) {
         if (game.finished && missed.isNotEmpty()) {
-            state.animateScrollToItem(words.size + 1 + if (bonus.isEmpty()) 0 else bonus.size + 1)
+            state.animateScrollToItem(nine.size + words.size + 1 + if (bonus.isEmpty()) 0 else bonus.size + 1)
         }
     }
     // As many columns as fit, so short words don't leave most of the width empty:
@@ -207,7 +238,7 @@ fun WordList(
     val columnWidth = if (colors.wordFont == Handwriting) 128.dp else 112.dp
     LazyVerticalGrid(GridCells.Adaptive(minSize = columnWidth), modifier, state = state) {
         item(span = full) { ListHeader("YOUR WORDS (${game.correctCount})") }
-        if (words.isEmpty()) {
+        if (words.isEmpty() && nine.isEmpty()) {
             item(span = full) {
                 Text(
                     "Tap letters, then Submit.",
@@ -215,6 +246,11 @@ fun WordList(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(12.dp),
                 )
+            }
+        }
+        items(nine, key = { "n:$it" }, span = { GridItemSpan(maxLineSpan) }) { word ->
+            Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
+                NineLetterChip(word, onClick = { onWordClick(word) })
             }
         }
         items(words, key = { "p:$it" }) { word ->

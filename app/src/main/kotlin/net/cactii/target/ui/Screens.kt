@@ -335,30 +335,9 @@ fun SmhScreen(
  */
 @Composable
 private fun Progress(game: GameState?) {
-    val colors = LocalGameColors.current
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(progressText(game))
-        game?.nineLetterFound?.forEach { word ->
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(colors.good.copy(alpha = 0.15f))
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                    .semantics(mergeDescendants = true) { contentDescription = "Nine-letter word found: $word" },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(Icons.Default.Check, contentDescription = null, tint = colors.good, modifier = Modifier.size(16.dp))
-                Text(
-                    word,
-                    fontFamily = colors.wordFont,
-                    fontSize = wordSize(20),
-                    fontWeight = FontWeight.Bold,
-                    color = colors.good,
-                    maxLines = 1,
-                )
-            }
-        }
+        game?.nineLetterFound?.forEach { word -> NineLetterChip(word) }
     }
 }
 

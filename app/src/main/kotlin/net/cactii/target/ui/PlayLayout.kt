@@ -570,7 +570,7 @@ private fun WordFlow(count: Int, words: List<String>, kindOf: (String) -> WordKi
             }.first().measure(loose))
         } else {
             words.mapIndexed { i, w ->
-                subcompose("w:$w") { WordChip(w, kindOf(w), newest = i == 0) }.first().measure(loose)
+                subcompose("w:$w") { WordChip(w, kindOf(w), newest = i == 0, nine = w.length == 9 && kindOf(w) == WordKind.COUNTED) }.first().measure(loose)
             }
         }
         val expand = subcompose("expand") {
@@ -630,7 +630,7 @@ private fun CountBadge(count: Int) {
 }
 
 @Composable
-private fun WordChip(word: String, kind: WordKind, newest: Boolean) {
+private fun WordChip(word: String, kind: WordKind, newest: Boolean, nine: Boolean = false) {
     val colors = LocalGameColors.current
     val accent = when (kind) {
         WordKind.COUNTED -> colors.good
@@ -643,10 +643,15 @@ private fun WordChip(word: String, kind: WordKind, newest: Boolean) {
         fontSize = wordSize(20),
         maxLines = 1,
         softWrap = false,
-        fontWeight = if (newest) FontWeight.Bold else null,
-        color = if (kind == WordKind.COUNTED) MaterialTheme.colorScheme.onSurface else accent,
+        fontWeight = if (newest || nine) FontWeight.Bold else null,
+        color = when {
+            nine -> colors.good
+            kind == WordKind.COUNTED -> MaterialTheme.colorScheme.onSurface
+            else -> accent
+        },
         textDecoration = if (kind == WordKind.WRONG) TextDecoration.LineThrough else null,
-        modifier = (if (newest) Modifier
+        // The newest word, and a nine-letter word, sit on a tint of their colour.
+        modifier = (if (newest || nine) Modifier
             .clip(RoundedCornerShape(8.dp))
             .background(accent.copy(alpha = 0.18f))
             .padding(horizontal = 6.dp) else Modifier.padding(horizontal = 2.dp))
