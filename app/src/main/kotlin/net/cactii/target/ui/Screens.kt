@@ -211,6 +211,34 @@ fun NewGameScreen(
                 }
             }
 
+            // Laid out like the daily puzzle card: the latest day to play, then the past week.
+            Card(colors = cardColors()) {
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    Text(
+                        SmhPuzzle.SOURCE_NAME,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    )
+                    Text(
+                        "The Sydney Morning Herald's puzzle, downloaded from smh.com.au. No timer.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    if (latest == null) CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
+                    latest?.let { day ->
+                        DailyRow(day, latest = true, current = day.date == currentDate) { onPlaySmh(day.date) }
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    ListItem(
+                        headlineContent = { Text("Past week") },
+                        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable(onClick = onOpenSmh),
+                    )
+                }
+            }
+
             Card(colors = cardColors()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Random puzzle", style = MaterialTheme.typography.titleMedium)
@@ -238,34 +266,6 @@ fun NewGameScreen(
                         enabled = difficulty != null,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                     ) { Text(if (difficulty == null) "Choose a word count" else "Start random puzzle") }
-                }
-            }
-
-            // Laid out like the daily puzzle card: the latest day to play, then the past week.
-            Card(colors = cardColors()) {
-                Column(Modifier.padding(vertical = 8.dp)) {
-                    Text(
-                        SmhPuzzle.SOURCE_NAME,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-                    )
-                    Text(
-                        "The Sydney Morning Herald's puzzle, downloaded from smh.com.au. No timer.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                    if (latest == null) CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
-                    latest?.let { day ->
-                        DailyRow(day, latest = true, current = day.date == currentDate) { onPlaySmh(day.date) }
-                    }
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                    ListItem(
-                        headlineContent = { Text("Past week") },
-                        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable(onClick = onOpenSmh),
-                    )
                 }
             }
 
