@@ -104,6 +104,7 @@ import net.cactii.target.GameUiState
 import net.cactii.target.data.Settings
 import net.cactii.target.game.DailyPuzzles
 import net.cactii.target.game.GameState
+import net.cactii.target.game.MIN_WORD_LENGTH
 import net.cactii.target.game.Target
 
 // A correct word pops up at the word line, holds, then flies into its goal.
@@ -261,7 +262,7 @@ fun PlayLayout(
         )
     }
     val buttons: @Composable (Modifier) -> Unit = { m ->
-        ActionButtons(state.playing, state.currentWord.isNotEmpty(), click, actions, m.tourTarget(TourStep.BUTTONS))
+        ActionButtons(state.playing, state.currentWord.length, click, actions, m.tourTarget(TourStep.BUTTONS))
     }
 
     BoxWithConstraints(
@@ -825,7 +826,8 @@ private fun CurrentWordLine(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ActionButtons(playing: Boolean, hasWord: Boolean, click: () -> Unit, actions: GameActions, modifier: Modifier) {
+private fun ActionButtons(playing: Boolean, wordLength: Int, click: () -> Unit, actions: GameActions, modifier: Modifier) {
+    val hasWord = wordLength > 0
     Row(modifier, horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         RoundButton(
             enabled = playing, description = "Shuffle letters",
@@ -836,8 +838,11 @@ private fun ActionButtons(playing: Boolean, hasWord: Boolean, click: () -> Unit,
             onClick = { click(); actions.delete() },
             onLongClick = { click(); actions.clear() }, longClickLabel = "Clear word",
         ) { Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = null, modifier = Modifier.size(28.dp)) }
+        // Submit lights up once the word is long enough; before that it can still be
+        // tapped, which explains "Too short".
         RoundButton(
             enabled = playing && hasWord, description = "Submit word", primary = true,
+            dimmed = wordLength < MIN_WORD_LENGTH,
             onClick = { click(); actions.submit() },
         ) { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(34.dp)) }
     }
@@ -850,6 +855,8 @@ private fun RoundButton(
     description: String,
     onClick: () -> Unit,
     primary: Boolean = false,
+    /** Looks inactive but can still be tapped. */
+    dimmed: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     longClickLabel: String? = null,
     icon: @Composable () -> Unit,
@@ -859,8 +866,8 @@ private fun RoundButton(
     val content = if (primary) scheme.onPrimary else scheme.onPrimaryContainer
     Surface(
         shape = CircleShape,
-        color = if (enabled) container else container.copy(alpha = 0.4f),
-        contentColor = if (enabled) content else content.copy(alpha = 0.5f),
+        color = if (enabled && !dimmed) container else container.copy(alpha = 0.4f),
+        contentColor = if (enabled && !dimmed) content else content.copy(alpha = 0.5f),
         modifier = Modifier
             .size(if (primary) 72.dp else 60.dp)
             .clip(CircleShape)
