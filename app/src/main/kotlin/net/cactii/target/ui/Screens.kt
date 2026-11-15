@@ -83,6 +83,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -253,27 +254,9 @@ fun LobbyScreen(
 
     SubScreen("Target", onBack = null, snackbar = snackbar) { padding ->
         CenteredColumn(padding) {
-            current?.let { game ->
-                Card(colors = cardColors()) {
-                    Column(Modifier.padding(vertical = 8.dp)) {
-                        Text(
-                            if (game.finished) "Last game" else "Continue",
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-                        )
-                        ListItem(
-                            leadingContent = { if (game.puzzle.isRandom) GridThumb(game) },
-                            headlineContent = { GameName(game, currentLocked) },
-                            supportingContent = { Progress(game) },
-                            trailingContent = {
-                                FilledTonalButton(onClick = onContinue) { Text(if (game.finished) "Review" else "Continue") }
-                            },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier.clickable(onClickLabel = "Continue ${gameName(game)}", onClick = onContinue),
-                        )
-                    }
-                }
-            }
+            current?.let { game -> ContinueCard(game, currentLocked, onContinue) }
+
+            SectionHeading("New game")
 
             Card(colors = cardColors()) {
                 Column(Modifier.padding(vertical = 8.dp)) {
@@ -365,13 +348,9 @@ fun LobbyScreen(
             }
 
             if (pastDaily.isNotEmpty() || pastSmh.isNotEmpty() || kept.isNotEmpty()) {
+                SectionHeading("Your games")
                 Card(colors = cardColors()) {
                     Column(Modifier.padding(vertical = 8.dp)) {
-                        Text(
-                            "Your games",
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-                        )
                         pastDaily.forEach { day -> TargetDailyRow(day, today = false, current = false) { onPlayDaily(day.id) } }
                         pastSmh.forEach { day ->
                             DailyRow(day, latest = false, current = false, named = true) { onPlaySmh(day.date) }
@@ -418,6 +397,63 @@ private fun playedText(at: Long): String {
     val now = System.currentTimeMillis()
     return if (now - at < DateUtils.MINUTE_IN_MILLIS) "Played just now"
     else "Played " + DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS)
+}
+
+/**
+ * The game to go back to. An unfinished game stands out (tinted, with a solid
+ * button); a finished one is plain, as there's nothing to carry on with.
+ */
+@Composable
+private fun ContinueCard(game: GameState, locked: Boolean, onContinue: () -> Unit) {
+    val highlight = !game.finished
+    val colors = if (highlight) {
+        CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+    } else cardColors()
+    val text = if (highlight) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    Card(colors = colors) {
+        Column(Modifier.padding(vertical = 8.dp)) {
+            Text(
+                if (highlight) "Continue playing" else "Last game",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = if (highlight) FontWeight.Bold else null,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            )
+            ListItem(
+                leadingContent = { if (game.puzzle.isRandom) GridThumb(game) },
+                headlineContent = { GameName(game, locked) },
+                supportingContent = { Progress(game) },
+                trailingContent = {
+                    if (highlight) {
+                        Button(onClick = onContinue) { Text("Continue") }
+                    } else {
+                        FilledTonalButton(onClick = onContinue) { Text("Review") }
+                    }
+                },
+                colors = ListItemDefaults.colors(
+                    containerColor = Color.Transparent,
+                    headlineColor = text,
+                    leadingIconColor = text,
+                    supportingColor = text.copy(alpha = 0.8f),
+                ),
+                modifier = Modifier.clickable(onClickLabel = "Continue ${gameName(game)}", onClick = onContinue),
+            )
+        }
+    }
+}
+
+/** A heading over a group of lobby cards, e.g. "New game". */
+@Composable
+private fun SectionHeading(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 4.dp, top = 8.dp).semantics { heading() },
+    )
 }
 
 /** A small, untappable picture of a game's grid, so random games can be told apart. */
