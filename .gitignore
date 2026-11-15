@@ -6,3 +6,6 @@ local.properties
 app/release/
 import-summary.txt
 .kotlin/
+
+# Private notes, kept out of git
+MARKET_RESEARCH.md
