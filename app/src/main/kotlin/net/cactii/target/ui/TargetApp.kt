@@ -47,12 +47,15 @@ fun TargetApp(vm: GameViewModel) {
     var tourOpen by rememberSaveable { mutableStateOf(false) }
 
     val packageInfo = remember { context.packageManager.getPackageInfo(context.packageName, 0) }
-    // Show what's new once after an update.
+    // Show what's new once after an update, but not on a fresh install: a new
+    // player has nothing to compare with. Android sets the last update time to
+    // the install time on a fresh install, and moves it on with each update.
     LaunchedEffect(Unit) {
         val version = PackageInfoCompat.getLongVersionCode(packageInfo).toInt()
         if (vm.settings.lastVersionSeen != version) {
             vm.settings.lastVersionSeen = version
-            showChanges = true
+            val freshInstall = packageInfo.firstInstallTime == packageInfo.lastUpdateTime
+            if (!freshInstall) showChanges = true
         }
     }
     // With nothing to resume, go straight to starting a game.
