@@ -58,6 +58,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -113,6 +114,9 @@ private const val HOLD_MS = 500
 private const val FLY_MS = 600
 /** From submitting a correct word to it landing in its goal. */
 private const val LAND_MS = POP_MS + HOLD_MS + FLY_MS
+/** A word flying into a goal ring or bonus badge, from the submission [id]. */
+private data class Flight(val word: String, val goal: Int, val id: Long)
+
 /** A bonus word's banner shows this long before the word flies to its goal's badge. */
 private const val BONUS_HOLD_MS = 900
 /** The badge updates as the flying word fades into it, before the flight quite ends. */
@@ -759,27 +763,35 @@ private fun CurrentWordLine(
     val colors = LocalGameColors.current
     val shake = remember { Animatable(0f) }
     // While a rejected word shakes, it stays on show in red even if the selection was cleared.
-    var rejected by remember { mutableStateOf<String?>(null) }
+    var rejected by remember { mutableStateOf<Pair<String, Long>?>(null) }
     var message by remember { mutableStateOf<Flash?>(null) }
+    // Each submission restarts this, cancelling the last one part way; the
+    // finally blocks clear what it put on show, so nothing is left stuck.
     LaunchedEffect(flash?.id) {
+        // A shake cut short would leave the word off centre.
+        shake.snapTo(0f)
         // Time running out has its own banner; nothing to say or shake here.
         val f = flash?.takeIf { !it.timeUp } ?: return@LaunchedEffect
-        message = f
-        if (f.kind == Flash.Kind.BAD || f.kind == Flash.Kind.INFO) {
-            rejected = f.word
-            launch {
-                shake.animateTo(0f, keyframes {
-                    durationMillis = 420
-                    -18f at 50; 18f at 110; -14f at 170; 14f at 230; -8f at 290; 8f at 350; 0f at 420
-                })
+        try {
+            message = f
+            if (f.kind == Flash.Kind.BAD || f.kind == Flash.Kind.INFO) {
+                rejected = f.word to f.id
+                launch {
+                    shake.animateTo(0f, keyframes {
+                        durationMillis = 420
+                        -18f at 50; 18f at 110; -14f at 170; 14f at 230; -8f at 290; 8f at 350; 0f at 420
+                    })
+                }
+                delay(650)
+                rejected = null
             }
-            delay(650)
-            rejected = null
+            delay(1400)
+        } finally {
+            if (rejected?.second == f.id) rejected = null
+            if (message?.id == f.id) message = null
         }
-        delay(1400)
-        if (message?.id == f.id) message = null
     }
-    val shownWord = rejected ?: word
+    val shownWord = rejected?.first ?: word
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
@@ -900,34 +912,41 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
         // flies into the goal it counts towards.
         val pop = remember { Animatable(1f) }
         val flight = remember { Animatable(0f) }
-        var flying by remember { mutableStateOf<Pair<String, Int>?>(null) }
+        var flying by remember { mutableStateOf<Flight?>(null) }
         LaunchedEffect(flash?.id) {
             val f = flash ?: return@LaunchedEffect
             if (f.kind == Flash.Kind.GOOD && f.word.isNotEmpty()) {
-                flying = f.word to activeGoal(targets, count - 1)
-                flight.snapTo(0f)
-                pop.snapTo(1f)
-                pop.animateTo(1.3f, keyframes {
-                    durationMillis = POP_MS
-                    1.5f at (POP_MS * 0.6f).toInt()
-                })
-                delay(HOLD_MS.toLong())
-                flight.animateTo(1f, tween(FLY_MS, easing = FastOutSlowInEasing))
-                flying = null
+                try {
+                    flying = Flight(f.word, activeGoal(targets, count - 1), f.id)
+                    flight.snapTo(0f)
+                    pop.snapTo(1f)
+                    pop.animateTo(1.3f, keyframes {
+                        durationMillis = POP_MS
+                        1.5f at (POP_MS * 0.6f).toInt()
+                    })
+                    delay(HOLD_MS.toLong())
+                    flight.animateTo(1f, tween(FLY_MS, easing = FastOutSlowInEasing))
+                } finally {
+                    // Also when the next word cuts this one's flight short.
+                    if (flying?.id == f.id) flying = null
+                }
             }
         }
         // A bonus word shows in its banner, then flies into the bonus badge of
         // the goal being worked towards.
         val bonusFlight = remember { Animatable(0f) }
-        var bonusFlying by remember { mutableStateOf<Pair<String, Int>?>(null) }
+        var bonusFlying by remember { mutableStateOf<Flight?>(null) }
         LaunchedEffect(flash?.id) {
             val f = flash ?: return@LaunchedEffect
             if (f.kind == Flash.Kind.BONUS && f.word.isNotEmpty()) {
-                bonusFlight.snapTo(0f)
-                delay(BONUS_HOLD_MS.toLong())
-                bonusFlying = f.word to activeGoal(targets, count)
-                bonusFlight.animateTo(1f, tween(FLY_MS, easing = FastOutSlowInEasing))
-                bonusFlying = null
+                try {
+                    bonusFlight.snapTo(0f)
+                    delay(BONUS_HOLD_MS.toLong())
+                    bonusFlying = Flight(f.word, activeGoal(targets, count), f.id)
+                    bonusFlight.animateTo(1f, tween(FLY_MS, easing = FastOutSlowInEasing))
+                } finally {
+                    if (bonusFlying?.id == f.id) bonusFlying = null
+                }
             }
         }
         bonusFlying?.let { (word, goal) ->
@@ -991,15 +1010,17 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
         // Keeps the text while the banner fades out.
         var bannerText by remember { mutableStateOf("") }
         var burst by remember { mutableStateOf<Burst?>(null) }
-        LaunchedEffect(flash?.id) {
-            val f = flash ?: return@LaunchedEffect
+        // Each celebration plays out in full, even if another word is submitted
+        // meanwhile; cut short, it would leave its banner on screen.
+        val celebrations = rememberCoroutineScope()
+        suspend fun celebrate(f: Flash) {
             if (f.timeUp) {
                 bannerKind = Flash.Kind.BAD
                 bannerText = "Time's up!"
                 banner = bannerText to f.id
                 delay(2_000)
                 if (banner?.second == f.id) banner = null
-                return@LaunchedEffect
+                return
             }
             if (f.kind == Flash.Kind.BONUS) {
                 // A bonus word doesn't fly to a goal: it shows in gold where it was made.
@@ -1010,15 +1031,15 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                 // The banner gives way as the word flies off to its badge.
                 delay(BONUS_HOLD_MS.toLong())
                 if (banner?.second == f.id) banner = null
-                return@LaunchedEffect
+                return
             }
-            if (f.kind != Flash.Kind.GOOD) return@LaunchedEffect
+            if (f.kind != Flash.Kind.GOOD) return
             val text = when {
                 f.complete -> "Every word found!"
                 f.nineLetter -> "Nine-letter word!"
                 f.reachedGoal != null -> "${f.reachedGoal.label}!"
                 else -> null
-            } ?: return@LaunchedEffect
+            } ?: return
             delay(LAND_MS.toLong())
             bannerKind = Flash.Kind.GOOD
             val goal = targets.indexOf(f.reachedGoal).takeIf { it >= 0 }
@@ -1028,6 +1049,10 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
             bannerText = text
             delay(1800)
             if (banner?.second == f.id) banner = null
+        }
+        LaunchedEffect(flash?.id) {
+            val f = flash ?: return@LaunchedEffect
+            celebrations.launch { celebrate(f) }
         }
         burst?.let { Confetti(it) { if (burst?.id == it.id) burst = null } }
         // The banner covers the word line, which is empty once the word has flown off.
