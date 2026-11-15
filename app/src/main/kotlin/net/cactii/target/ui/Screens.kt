@@ -32,12 +32,17 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -52,6 +57,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -83,7 +92,8 @@ import net.cactii.target.DailyDay
 import net.cactii.target.TargetDailyDay
 import net.cactii.target.data.DefinitionResult
 import net.cactii.target.data.DictClient
-import net.cactii.target.data.SavedSlot
+import net.cactii.target.data.KeptGame
+import net.cactii.target.data.SaveStore
 import net.cactii.target.data.Settings
 import net.cactii.target.data.ThemeMode
 import net.cactii.target.game.DailyId
@@ -93,20 +103,28 @@ import net.cactii.target.game.PuzzleDates
 import net.cactii.target.game.SmhPuzzle
 import net.cactii.target.game.Spelling
 
-/** A screen with a back arrow and title over the paper background. */
+/** A screen with a title, and a back arrow unless [onBack] is null, over the paper background. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SubScreen(title: String, onBack: () -> Unit, content: @Composable (PaddingValues) -> Unit) {
+fun SubScreen(
+    title: String,
+    onBack: (() -> Unit)?,
+    snackbar: SnackbarHostState? = null,
+    content: @Composable (PaddingValues) -> Unit,
+) {
     PaperBackground {
         Scaffold(
             containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onBackground,
+            snackbarHost = { snackbar?.let { SnackbarHost(it) } },
             topBar = {
                 TopAppBar(
                     title = { Text(title) },
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        if (onBack != null) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
@@ -127,7 +145,7 @@ private fun CenteredColumn(padding: PaddingValues, content: @Composable () -> Un
     }
 }
 
-// ---- New game ----
+// ---- Lobby ----
 
 /** e.g. "12 of 33 found", or "Finished · Good · 22 of 33". */
 fun progressText(game: GameState?): String = when {
@@ -159,31 +177,104 @@ private fun TimedSwitch(timed: Boolean, onTimed: (Boolean) -> Unit, modifier: Mo
     }
 }
 
+/** A game's name for lists: "Daily #72", "SMH Target Time · Monday 9 November" or "Random puzzle". */
+fun gameName(game: GameState): String =
+    puzzleSubtitle(game.puzzle) ?: if (game.timed) "Timed random puzzle" else "Random puzzle"
+
+/** What a game's button says: Playing, Play, Resume or Review. */
+private fun actionLabel(game: GameState?, current: Boolean = false) = when {
+    current -> "Playing"
+    game == null -> "Play"
+    game.finished -> "Review"
+    else -> "Resume"
+}
+
+/**
+ * The lobby: the app's home screen, titled "Target". The current game to
+ * continue, the daily, newspaper and random puzzles, and the player's other
+ * games. Back from here leaves the app.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewGameScreen(
+fun LobbyScreen(
     settings: Settings,
-    latest: DailyDay?,
-    today: TargetDailyDay?,
-    currentSource: String?,
-    onRefreshDaily: () -> Unit,
+    current: GameState?,
+    currentLocked: Boolean,
+    /** The current game is a day's own copy of a daily or newspaper puzzle, not a kept file. */
+    currentIsDay: Boolean,
+    smhDays: List<DailyDay>,
+    dailyDays: List<TargetDailyDay>,
+    kept: List<KeptGame>,
+    message: String?,
+    onMessageShown: () -> Unit,
+    onRefresh: () -> Unit,
+    onContinue: () -> Unit,
     onTimed: (Boolean) -> Unit,
     onStart: (Difficulty, Boolean) -> Unit,
     onPlayDaily: (DailyId) -> Unit,
     onOpenDaily: () -> Unit,
-    currentDate: String?,
     onPlaySmh: (String) -> Unit,
     onOpenSmh: () -> Unit,
-    onBack: () -> Unit,
-    onSavedGames: () -> Unit,
+    onOpenKept: (String) -> Unit,
+    onLock: (String, Boolean) -> Unit,
+    onDelete: suspend (String) -> Boolean,
+    onUndoDelete: () -> Unit,
     onOptions: () -> Unit,
     onHelp: () -> Unit,
 ) {
     var difficulty by rememberSaveable { mutableStateOf<Difficulty?>(null) }
-    LaunchedEffect(Unit) { onRefreshDaily() }
+    var confirmDelete by remember { mutableStateOf<KeptGame?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { onRefresh() }
+    LaunchedEffect(message) {
+        message?.let {
+            snackbar.showSnackbar(it, withDismissAction = true)
+            onMessageShown()
+        }
+    }
+    val delete: (KeptGame) -> Unit = { game ->
+        scope.launch {
+            if (onDelete(game.key)) {
+                val result = snackbar.showSnackbar("Game deleted", actionLabel = "Undo", duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) onUndoDelete()
+            }
+        }
+    }
+    val today = dailyDays.firstOrNull()
+    val latest = smhDays.firstOrNull()
+    // Unfinished past days, other than the one being played.
+    val pastDaily = dailyDays.drop(1).filter { d ->
+        d.game?.finished == false && !(currentIsDay && current?.puzzle?.source == d.id.source)
+    }
+    val pastSmh = smhDays.drop(1).filter { d ->
+        d.game?.finished == false && !(currentIsDay && current?.puzzle?.date == d.date)
+    }
 
-    SubScreen("New game", onBack) { padding ->
+    SubScreen("Target", onBack = null, snackbar = snackbar) { padding ->
         CenteredColumn(padding) {
+            current?.let { game ->
+                Card(colors = cardColors()) {
+                    Column(Modifier.padding(vertical = 8.dp)) {
+                        Text(
+                            if (game.finished) "Last game" else "Continue",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                        )
+                        ListItem(
+                            leadingContent = { if (game.puzzle.isRandom) GridThumb(game) },
+                            headlineContent = { GameName(game, currentLocked) },
+                            supportingContent = { Progress(game) },
+                            trailingContent = {
+                                FilledTonalButton(onClick = onContinue) { Text(if (game.finished) "Review" else "Continue") }
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clickable(onClickLabel = "Continue ${gameName(game)}", onClick = onContinue),
+                        )
+                    }
+                }
+            }
+
             Card(colors = cardColors()) {
                 Column(Modifier.padding(vertical = 8.dp)) {
                     Text(
@@ -199,7 +290,9 @@ fun NewGameScreen(
                     )
                     if (today == null) CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
                     today?.let { day ->
-                        TargetDailyRow(day, today = true, current = day.id.source == currentSource) { onPlayDaily(day.id) }
+                        TargetDailyRow(day, today = true, current = currentIsDay && day.id.source == current?.puzzle?.source) {
+                            onPlayDaily(day.id)
+                        }
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                     ListItem(
@@ -227,7 +320,9 @@ fun NewGameScreen(
                     )
                     if (latest == null) CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
                     latest?.let { day ->
-                        DailyRow(day, latest = true, current = day.date == currentDate) { onPlaySmh(day.date) }
+                        DailyRow(day, latest = true, current = currentIsDay && day.date == current?.puzzle?.date) {
+                            onPlaySmh(day.date)
+                        }
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                     ListItem(
@@ -269,12 +364,127 @@ fun NewGameScreen(
                 }
             }
 
+            if (pastDaily.isNotEmpty() || pastSmh.isNotEmpty() || kept.isNotEmpty()) {
+                Card(colors = cardColors()) {
+                    Column(Modifier.padding(vertical = 8.dp)) {
+                        Text(
+                            "Your games",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                        )
+                        pastDaily.forEach { day -> TargetDailyRow(day, today = false, current = false) { onPlayDaily(day.id) } }
+                        pastSmh.forEach { day ->
+                            DailyRow(day, latest = false, current = false, named = true) { onPlaySmh(day.date) }
+                        }
+                        kept.forEach { game ->
+                            KeptRow(
+                                game,
+                                onOpen = { onOpenKept(game.key) },
+                                onLock = { onLock(game.key, !game.locked) },
+                                onDelete = { if (game.locked) confirmDelete = game else delete(game) },
+                            )
+                        }
+                        if (kept.isNotEmpty()) {
+                            Text(
+                                "Your ${SaveStore.MAX_RECENT} most recent unfinished random games are kept. Lock one to keep it.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onSavedGames, Modifier.weight(1f)) { Text("Saved games") }
+                OutlinedButton(onClick = onOptions, Modifier.weight(1f)) { Text("Options") }
                 OutlinedButton(onClick = onHelp, Modifier.weight(1f)) { Text("How to play") }
             }
         }
     }
+    confirmDelete?.let { game ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("Delete this locked game?") },
+            text = { Text(gameName(game.state) + " · " + progressText(game.state)) },
+            confirmButton = { TextButton({ confirmDelete = null; delete(game) }) { Text("Delete") } },
+            dismissButton = { TextButton({ confirmDelete = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** "Played just now", "Played 5 minutes ago", "Played yesterday"... */
+private fun playedText(at: Long): String {
+    val now = System.currentTimeMillis()
+    return if (now - at < DateUtils.MINUTE_IN_MILLIS) "Played just now"
+    else "Played " + DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS)
+}
+
+/** A small, untappable picture of a game's grid, so random games can be told apart. */
+@Composable
+private fun GridThumb(game: GameState) {
+    LetterGrid(game.puzzle.letters, emptyList(), enabled = false, onTap = {}, modifier = Modifier.size(48.dp))
+}
+
+@Composable
+private fun GameName(game: GameState, locked: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (locked) {
+            Icon(Icons.Default.Lock, contentDescription = "Locked", modifier = Modifier.padding(end = 4.dp).size(16.dp))
+        }
+        Text(gameName(game))
+    }
+}
+
+/** A kept game in the lobby: lock toggle (random games), Delete in a menu. */
+@Composable
+private fun KeptRow(game: KeptGame, onOpen: () -> Unit, onLock: () -> Unit, onDelete: () -> Unit) {
+    val state = game.state
+    val action = actionLabel(state)
+    var menuOpen by remember { mutableStateOf(false) }
+    ListItem(
+        leadingContent = { if (state.puzzle.isRandom) GridThumb(state) },
+        headlineContent = { GameName(state, game.locked) },
+        supportingContent = {
+            Column {
+                Progress(state)
+                Text(
+                    playedText(game.lastPlayed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "More for ${gameName(state)}")
+                    }
+                    DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
+                        // Only random games can be unlocked; other locked games come from old saved games.
+                        if (state.puzzle.isRandom) {
+                            DropdownMenuItem(
+                                { Text(if (game.locked) "Unlock" else "Lock") },
+                                { menuOpen = false; onLock() },
+                                leadingIcon = {
+                                    Icon(if (game.locked) Icons.Default.LockOpen else Icons.Default.Lock, contentDescription = null)
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            { Text("Delete") },
+                            { menuOpen = false; onDelete() },
+                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                        )
+                    }
+                }
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable(onClickLabel = "$action ${gameName(state)}", onClick = onOpen),
+    )
 }
 
 /** The newspaper puzzle: the latest one and the past week, with progress on each. */
@@ -346,17 +556,22 @@ private fun DailyRow(
     day: DailyDay,
     latest: Boolean,
     current: Boolean,
+    /** Says it's the newspaper puzzle, for lists that mix puzzles. */
+    named: Boolean = false,
     onRestart: (() -> Unit)? = null,
     onPlay: () -> Unit,
 ) {
-    val action = when {
-        current -> "Playing"
-        day.game == null -> "Play"
-        day.game.finished -> "Review"
-        else -> "Resume"
-    }
+    val action = actionLabel(day.game, current)
     ListItem(
-        headlineContent = { Text(if (latest) "Latest · ${day.label}" else day.label) },
+        headlineContent = {
+            Text(
+                when {
+                    named -> "${SmhPuzzle.SOURCE_NAME} · ${day.label}"
+                    latest -> "Latest · ${day.label}"
+                    else -> day.label
+                },
+            )
+        },
         supportingContent = { Progress(day.game) },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -439,12 +654,7 @@ private fun TargetDailyRow(
     onPlay: () -> Unit,
 ) {
     val game = day.game
-    val action = when {
-        current -> "Playing"
-        game == null -> "Play"
-        game.finished -> "Review"
-        else -> "Resume"
-    }
+    val action = actionLabel(game, current)
     val name = (if (today) "Today" else day.label) + " · ${day.id.title}"
     ListItem(
         headlineContent = { Text(name) },
@@ -466,108 +676,6 @@ private fun TargetDailyRow(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(onClickLabel = "$action ${day.id.title}", onClick = onPlay),
     )
-}
-
-// ---- Saved games ----
-
-@Composable
-fun SavedGamesScreen(
-    hasCurrentGame: Boolean,
-    loadSlots: suspend () -> List<SavedSlot>,
-    onSaveCurrent: suspend () -> Unit,
-    onLoad: suspend (SavedSlot) -> Unit,
-    onDelete: suspend (SavedSlot) -> Unit,
-    onBack: () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    var refresh by remember { mutableIntStateOf(0) }
-    val slots by produceState<List<SavedSlot>?>(null, refresh) { value = loadSlots() }
-    var confirmDelete by remember { mutableStateOf<SavedSlot?>(null) }
-    var savedCurrent by rememberSaveable { mutableStateOf(false) }
-
-    SubScreen("Saved games", onBack) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(
-                Modifier.widthIn(max = 560.dp).fillMaxWidth(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item {
-                    FilledTonalButton(
-                        onClick = { scope.launch { onSaveCurrent(); savedCurrent = true; refresh++ } },
-                        enabled = hasCurrentGame && !savedCurrent,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(if (savedCurrent) "Current game saved" else "Save current game") }
-                }
-                val list = slots
-                when {
-                    list == null -> item { CircularProgressIndicator(Modifier.padding(24.dp)) }
-                    list.isEmpty() -> item {
-                        Text(
-                            "No saved games yet. Save a game here to come back to it later.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(8.dp),
-                        )
-                    }
-                    else -> items(list, key = { it.file.name }) { slot ->
-                        SavedSlotCard(
-                            slot,
-                            onLoad = { scope.launch { onLoad(slot) } },
-                            onDelete = { confirmDelete = slot },
-                        )
-                    }
-                }
-            }
-        }
-    }
-    confirmDelete?.let { slot ->
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            title = { Text("Delete this saved game?") },
-            confirmButton = {
-                TextButton({ confirmDelete = null; scope.launch { onDelete(slot); refresh++ } }) { Text("Delete") }
-            },
-            dismissButton = { TextButton({ confirmDelete = null }) { Text("Cancel") } },
-        )
-    }
-}
-
-@Composable
-private fun SavedSlotCard(slot: SavedSlot, onLoad: () -> Unit, onDelete: () -> Unit) {
-    val game = slot.state
-    Card(
-        onClick = onLoad,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
-    ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            LetterGrid(game.puzzle.letters, emptyList(), enabled = false, onTap = {}, modifier = Modifier.size(84.dp))
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Found ${game.correctCount} of ${game.puzzle.answers.size}",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                game.puzzle.date?.let {
-                    Text(
-                        "${SmhPuzzle.SOURCE_NAME} · ${PuzzleDates.label(it)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    buildString {
-                        append(if (game.finished) "Finished" else if (game.timed) "Timed" else "Untimed")
-                        append(" · saved ")
-                        append(DateUtils.getRelativeTimeSpanString(slot.savedAt))
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(onClick = onLoad, contentPadding = PaddingValues(0.dp)) { Text("Load game") }
-            }
-            IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "Delete saved game") }
-        }
-    }
 }
 
 // ---- Options ----

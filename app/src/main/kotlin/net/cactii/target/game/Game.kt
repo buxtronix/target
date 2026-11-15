@@ -35,6 +35,9 @@ data class Puzzle(
 
     val centre: Char get() = letters[4]
 
+    /** A random puzzle: neither a newspaper nor a built-in daily puzzle. */
+    val isRandom: Boolean get() = date == null && source == null
+
     /** Every accepted answer, including the nine-letter word. */
     val answers: Set<String> by lazy { validWords.toSet() + word }
 

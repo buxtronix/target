@@ -17,16 +17,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -87,8 +91,10 @@ class GameActions(
     val submit: () -> Unit,
     val shuffle: () -> Unit,
     val finish: () -> Unit,
-    val newGame: () -> Unit,
-    val savedGames: () -> Unit,
+    /** Goes to the lobby (the home screen). */
+    val lobby: () -> Unit,
+    /** Locks or unlocks the current random game, so it's kept until deleted. */
+    val keep: (Boolean) -> Unit,
     val options: () -> Unit,
     val help: () -> Unit,
     val define: (String) -> Unit,
@@ -141,13 +147,28 @@ private fun GameScreenContent(state: GameUiState, settings: Settings, onMessageS
                     title = {
                         Column {
                             Text("Target", fontWeight = FontWeight.Bold)
-                            game?.puzzle?.let(::puzzleSubtitle)?.let {
-                                Text(
-                                    it,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                            val subtitle = game?.puzzle?.let(::puzzleSubtitle) ?: if (state.locked) "Kept game" else null
+                            subtitle?.let {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (state.locked) {
+                                        Icon(
+                                            Icons.Default.Lock, contentDescription = "Kept",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(end = 4.dp).size(12.dp),
+                                        )
+                                    }
+                                    Text(
+                                        it,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = actions.lobby, modifier = Modifier.tourTarget(TourStep.LOBBY)) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Home screen")
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
@@ -163,14 +184,21 @@ private fun GameScreenContent(state: GameUiState, settings: Settings, onMessageS
                                 Icon(Icons.Default.MoreVert, contentDescription = "More")
                             }
                             DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
-                                DropdownMenuItem({ Text("New game") }, { menuOpen = false; actions.newGame() })
+                                if (game?.puzzle?.isRandom == true && state.home != null) {
+                                    DropdownMenuItem(
+                                        { Text("Keep this game") },
+                                        { menuOpen = false; actions.keep(!state.locked) },
+                                        trailingIcon = {
+                                            Checkbox(checked = state.locked, onCheckedChange = null)
+                                        },
+                                    )
+                                }
                                 if (game?.puzzle?.date != null || DailyId.parse(game?.puzzle?.source) != null) {
                                     DropdownMenuItem({ Text("Restart puzzle") }, { menuOpen = false; confirmRestart = true })
                                 }
                                 game?.let(DailyPuzzles::shareText)?.let { text ->
                                     DropdownMenuItem({ Text("Share result") }, { menuOpen = false; shareResult(context, text) })
                                 }
-                                DropdownMenuItem({ Text("Saved games") }, { menuOpen = false; actions.savedGames() })
                                 DropdownMenuItem({ Text("Options") }, { menuOpen = false; actions.options() })
                                 DropdownMenuItem({ Text("Help") }, { menuOpen = false; actions.help() })
                             }
@@ -182,7 +210,7 @@ private fun GameScreenContent(state: GameUiState, settings: Settings, onMessageS
             Box(Modifier.fillMaxSize().padding(padding)) {
                 when {
                     state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                    game == null -> NoGame(actions.newGame, Modifier.align(Alignment.Center))
+                    game == null -> NoGame(actions.lobby, Modifier.align(Alignment.Center))
                     else -> PlayLayout(state, game, settings, actions, restingText(game), onLookUp = { lookUp = it })
                 }
             }
@@ -213,11 +241,11 @@ private fun GameScreenContent(state: GameUiState, settings: Settings, onMessageS
 }
 
 @Composable
-private fun NoGame(onNewGame: () -> Unit, modifier: Modifier = Modifier) {
+private fun NoGame(onLobby: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("No game in progress", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(16.dp))
-        Button(onClick = onNewGame) { Text("New game") }
+        Button(onClick = onLobby) { Text("Choose a puzzle") }
     }
 }
 
@@ -230,7 +258,7 @@ private fun restingText(game: GameState): String = when {
     else -> "FINISHED"
 }
 
-/** Shown on the game screen's menu and the new game screen. */
+/** Shown from the game screen's menu and the lobby. */
 @Composable
 fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit, onTour: (() -> Unit)? = null) {
     AlertDialog(
@@ -256,6 +284,11 @@ fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit
                             "Random puzzle: choose how many words to find. You can play against the clock.\n\n" +
                             "SMH Target Time: the Sydney Morning Herald's puzzle, downloaded from smh.com.au. " +
                             "It uses the paper's own word list and goals."
+                    }
+                    HelpSection("Your games") {
+                        "The home screen keeps your unfinished games: the past week's daily and SMH puzzles, " +
+                            "and your 5 most recently played random puzzles. Lock a random game to keep it " +
+                            "until you delete it, finished or not."
                     }
                     HelpSection("Privacy") {
                         "This app doesn't collect or send any personal data. It downloads SMH puzzles from " +
@@ -309,7 +342,8 @@ private val CHANGES = listOf(
     "v2.0" to "Rebuilt for modern Android: new look, dark mode, landscape and tablet layouts, and a proper menu bar. " +
         "The SMH Target Time puzzle is back: play the latest one or any from the past week. " +
         "New, larger word list that leaves out plurals properly. " +
-        "A daily puzzle, the same for everyone. Rarer words count as bonus words.",
+        "A daily puzzle, the same for everyone. Rarer words count as bonus words. " +
+        "A home screen with your games: unfinished games are kept for you, and you can lock one to keep it.",
     "v1.60" to "Updated for current Android versions. Shuffled grids are saved, definition lookups retry when a dictionary server is down.",
     "v1.59" to "Tablet issues fixed.",
     "v1.58" to "Layout improvements, restored menu access, grid shuffle.",

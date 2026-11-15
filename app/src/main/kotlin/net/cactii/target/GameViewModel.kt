@@ -19,7 +19,7 @@ import net.cactii.target.data.DailyFetch
 import net.cactii.target.data.DailyStore
 import net.cactii.target.data.SmhClient
 import net.cactii.target.data.SaveStore
-import net.cactii.target.data.SavedSlot
+import net.cactii.target.data.KeptGame
 import net.cactii.target.data.SettingsStore
 import net.cactii.target.game.DailyId
 import net.cactii.target.game.DailyPools
@@ -63,7 +63,12 @@ data class GameUiState(
     val flash: Flash? = null,
     /** A one-off message for a snackbar, e.g. a failed download. */
     val message: String? = null,
+    /** The kept file the current game belongs to (see [SaveStore]); null for daily and newspaper puzzles. */
+    val home: String? = null,
 ) {
+    /** The current game is locked: kept until deleted. */
+    val locked: Boolean get() = home?.let(SaveStore::isLocked) == true
+
     val currentWord: String
         get() = game?.let { g -> selection.map { g.puzzle.letters[it] }.joinToString("") } ?: ""
 
@@ -100,15 +105,24 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Today's built-in daily puzzle and the six days before, newest first. */
     val targetDaily: StateFlow<List<TargetDailyDay>> = _targetDaily.asStateFlow()
 
+    private val _kept = MutableStateFlow<List<KeptGame>>(emptyList())
+    /** Games kept for later, besides the current one (see [SaveStore.kept]). */
+    val kept: StateFlow<List<KeptGame>> = _kept.asStateFlow()
+
+    /** The last game deleted from the lobby, so it can be put back. */
+    private var lastDeleted: Pair<String, String>? = null
+
     private var timerJob: Job? = null
     private var gameVisible = false
     private var tourOpen = false
 
     init {
         viewModelScope.launch {
-            val saved = withContext(saveDispatcher) { saves.loadCurrent() }?.let(::untimedIfNotRandom)?.let { withBonus(it) }
-            _state.update { it.copy(loading = false, game = saved) }
+            val (saved, home) = withContext(saveDispatcher) { saves.loadCurrent() to saves.home }
+            val game = saved?.let(::untimedIfNotRandom)?.let { withBonus(it) }
+            _state.update { it.copy(loading = false, game = game, home = home) }
             updateTimer()
+            refreshKept()
         }
     }
 
@@ -179,9 +193,102 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(loading = true, selection = emptyList(), flash = null) }
         viewModelScope.launch {
             val puzzle = withContext(Dispatchers.Default) { dictionary().randomPuzzle(difficulty) }
-            _state.update { it.copy(loading = false, game = GameState.start(puzzle, timed)) }
-            save()
+            makeCurrent(GameState.start(puzzle, timed)) { startRandom(it) }
+        }
+    }
+
+    /**
+     * Makes [game] the current game, with [store] doing the matching change to
+     * the saved files on the save queue (which also tells the UI which file the
+     * game now belongs to, and of any games dropped to make room).
+     */
+    private suspend fun makeCurrent(game: GameState, store: SaveStore.(GameState) -> List<KeptGame>) {
+        _state.update { it.copy(loading = false, game = game, selection = emptyList(), flash = null) }
+        updateTimer()
+        val (home, dropped) = withContext(saveDispatcher) {
+            val dropped = saves.store(game)
+            if (saves.home == null) saveDayCopy(game)
+            saves.home to dropped
+        }
+        _state.update { it.copy(home = home) }
+        announceDropped(dropped)
+        refreshKept()
+    }
+
+    /** A daily or newspaper puzzle, which keeps its own per-day copy. */
+    private suspend fun makeDayCurrent(game: GameState) = makeCurrent(game) { switchTo(it, null) }
+
+    private fun announceDropped(dropped: List<KeptGame>) {
+        val text = when (dropped.size) {
+            0 -> return
+            1 -> "Removed your oldest unfinished game (${dropped[0].state.correctCount} of ${dropped[0].state.puzzle.answers.size} found)."
+            else -> "Removed your ${dropped.size} oldest unfinished games."
+        }
+        _state.update { it.copy(message = text) }
+    }
+
+    // ---- Kept games ----
+
+    fun refreshKept() {
+        viewModelScope.launch { _kept.value = withContext(saveDispatcher) { saves.kept() } }
+    }
+
+    /** Makes a kept game the current one. */
+    fun openKept(key: String) {
+        if (key == _state.value.home) return
+        _state.update { it.copy(loading = true, selection = emptyList(), flash = null) }
+        viewModelScope.launch {
+            val opened = withContext(saveDispatcher) { saves.open(key) }
+            if (opened == null) {
+                fail("Couldn't open that game.")
+                refreshKept()
+                return@launch
+            }
+            val (game, dropped) = opened
+            _state.update { it.copy(loading = false, game = withBonus(untimedIfNotRandom(game)), home = key) }
             updateTimer()
+            announceDropped(dropped)
+            refreshKept()
+        }
+    }
+
+    /** Locks or unlocks a kept game, or the current one if [key] is its file. */
+    fun setLocked(key: String, locked: Boolean) {
+        viewModelScope.launch {
+            val (dropped, home) = withContext(saveDispatcher) {
+                val dropped = if (locked) {
+                    saves.lock(key)
+                    emptyList()
+                } else {
+                    saves.unlock(key)?.second.orEmpty()
+                }
+                dropped to saves.home
+            }
+            _state.update { it.copy(home = home) }
+            announceDropped(dropped)
+            refreshKept()
+        }
+    }
+
+    /** Locks or unlocks the current game (random games only). */
+    fun setCurrentLocked(locked: Boolean) {
+        _state.value.home?.let { setLocked(it, locked) }
+    }
+
+    /** Deletes a kept game (not the current one). Returns false if it couldn't be. */
+    suspend fun deleteKept(key: String): Boolean {
+        val text = withContext(saveDispatcher) { saves.delete(key) }
+        lastDeleted = text?.let { key to it }
+        refreshKept()
+        return text != null
+    }
+
+    fun undoDelete() {
+        val (key, text) = lastDeleted ?: return
+        lastDeleted = null
+        viewModelScope.launch {
+            withContext(saveDispatcher) { saves.undoDelete(key, text) }
+            refreshKept()
         }
     }
 
@@ -211,13 +318,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
      * versions may be. Only random puzzles can be timed.
      */
     private fun untimedIfNotRandom(game: GameState): GameState {
-        val random = DailyId.parse(game.puzzle.source) == null && game.puzzle.date == null
-        return if (game.timed && !random) game.copy(timed = false, totalMs = 0, remainingMs = 0) else game
+        return if (game.timed && !game.puzzle.isRandom) game.copy(timed = false, totalMs = 0, remainingMs = 0) else game
     }
 
     /** Plays a daily puzzle (always untimed): resumes it if already started, otherwise builds it from the pool. */
     fun playTargetDaily(id: DailyId) {
-        if (_state.value.game?.puzzle?.source == id.source) return
+        if (_state.value.game?.puzzle?.source == id.source && _state.value.home == null) return
         _state.update { it.copy(loading = true, selection = emptyList(), flash = null) }
         viewModelScope.launch {
             val stored = withContext(saveDispatcher) { targetDailyStore.load(id.key) }?.let(::untimedIfNotRandom)?.let { withBonus(it) }
@@ -225,9 +331,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.Default) { DailyPuzzles.puzzle(id, pools, dictionary()) },
                 timed = false,
             )
-            _state.update { it.copy(loading = false, game = game) }
-            save()
-            updateTimer()
+            makeDayCurrent(game)
             refreshTargetDaily()
         }
     }
@@ -239,9 +343,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val puzzle = current?.puzzle
                 ?: withContext(saveDispatcher) { targetDailyStore.load(id.key) }?.let { withBonus(it).puzzle }
                 ?: withContext(Dispatchers.Default) { DailyPuzzles.puzzle(id, pools, dictionary()) }
-            _state.update { it.copy(game = GameState.start(puzzle, timed = false), selection = emptyList(), flash = null) }
-            save()
-            updateTimer()
+            makeDayCurrent(GameState.start(puzzle, timed = false))
             refreshTargetDaily()
         }
     }
@@ -249,6 +351,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Restarts the current newspaper or daily puzzle (from the game screen's menu). */
     fun restartCurrent() {
         val puzzle = _state.value.game?.puzzle ?: return
+        // A locked copy (from an old saved game) restarts in place, leaving the day's own progress alone.
+        if (_state.value.home != null) {
+            _state.update { it.copy(game = GameState.start(puzzle, timed = false), selection = emptyList(), flash = null) }
+            updateTimer()
+            save()
+            return
+        }
         DailyId.parse(puzzle.source)?.let { return restartTargetDaily(it) }
         puzzle.date?.let { restartDaily(it) }
     }
@@ -269,7 +378,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Plays the newspaper puzzle for [date]: resumes it if already started, otherwise downloads it. */
     fun playDaily(date: String) {
-        if (_state.value.game?.puzzle?.date == date) return
+        if (_state.value.game?.puzzle?.date == date && _state.value.home == null) return
         _state.update { it.copy(loading = true, selection = emptyList(), flash = null) }
         viewModelScope.launch {
             val stored = withContext(saveDispatcher) { dailyStore.load(date) }?.let(::untimedIfNotRandom)?.let { withBonus(it) }
@@ -280,9 +389,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 DailyFetch.NetworkError -> null.also { fail("Couldn't reach smh.com.au. Check your connection.") }
             }
             if (game != null) {
-                _state.update { it.copy(loading = false, game = game) }
-                save()
-                updateTimer()
+                makeDayCurrent(game)
                 refreshDaily()
             }
         }
@@ -298,9 +405,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val puzzle = current?.puzzle
                 ?: withContext(saveDispatcher) { dailyStore.load(date) }?.let { withBonus(it).puzzle }
                 ?: return@launch
-            _state.update { it.copy(game = GameState.start(puzzle, timed = false), selection = emptyList(), flash = null) }
-            save()
-            updateTimer()
+            makeDayCurrent(GameState.start(puzzle, timed = false))
             refreshDaily()
         }
     }
@@ -369,7 +474,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val game = _state.value.game ?: return
         viewModelScope.launch(saveDispatcher) {
             saves.saveCurrent(game)
-            saveDayCopy(game)
+            if (saves.home == null) saveDayCopy(game)
         }
     }
 
@@ -379,28 +484,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         DailyId.parse(game.puzzle.source)?.let { targetDailyStore.save(it.key, game) }
     }
 
-    suspend fun savedSlots(): List<SavedSlot> = withContext(saveDispatcher) { saves.slots() }
-
-    suspend fun saveToSlot() {
-        val game = _state.value.game ?: return
-        withContext(saveDispatcher) { saves.saveSlot(game) }
-    }
-
-    suspend fun deleteSlot(slot: SavedSlot) = withContext(saveDispatcher) { saves.deleteSlot(slot) }
-
-    /** Makes a saved game the current one. */
-    suspend fun loadSlot(slot: SavedSlot) {
-        val game = withContext(saveDispatcher) { saves.takeSlot(slot) }?.let { withBonus(it) } ?: return
-        _state.update { it.copy(game = game, selection = emptyList(), flash = null, loading = false) }
-        save()
-        updateTimer()
-    }
-
     override fun onCleared() {
         // viewModelScope is already cancelled here, so save synchronously.
         _state.value.game?.let {
             saves.saveCurrent(it)
-            saveDayCopy(it)
+            if (saves.home == null) saveDayCopy(it)
         }
     }
 }

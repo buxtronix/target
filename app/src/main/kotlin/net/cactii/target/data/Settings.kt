@@ -84,6 +84,22 @@ class SettingsStore(context: Context) {
     fun setTimedGame(on: Boolean) = edit { putBoolean("timed_game", on) }
     fun setTourSeen(seen: Boolean) = edit { putBoolean("tour_seen", seen) }
 
+    /**
+     * Where the player last was: [SCREEN_GAME] or [SCREEN_LOBBY]. The app opens
+     * on the game if it was left from an unfinished game. Missing means the
+     * game, so players updating from earlier versions start where they used to.
+     */
+    var lastScreen: String
+        get() = prefs.getString("last_screen", SCREEN_GAME) ?: SCREEN_GAME
+        set(value) {
+            if (value != lastScreen) prefs.edit().putString("last_screen", value).apply()
+        }
+
+    companion object {
+        const val SCREEN_GAME = "game"
+        const val SCREEN_LOBBY = "lobby"
+    }
+
     /** Version code last run, used to show the changelog once after an update. */
     var lastVersionSeen: Int
         get() = prefs.getInt("currentversion", -1)

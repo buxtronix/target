@@ -1,5 +1,9 @@
 package net.cactii.target.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -8,6 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.content.pm.PackageInfoCompat
@@ -18,11 +24,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import net.cactii.target.GameViewModel
+import net.cactii.target.data.SettingsStore
 
 private object Routes {
     const val GAME = "game"
-    const val NEW_GAME = "new"
-    const val SAVED = "saved"
+    /** The home screen, titled "Target". */
+    const val LOBBY = "lobby"
     const val SMH = "smh"
     const val DAILY = "daily"
     const val OPTIONS = "options"
@@ -34,6 +41,23 @@ private fun NavHostController.back() {
     if (previousBackStackEntry != null) popBackStack()
 }
 
+/** Back to the lobby. When the app opened on the game, the lobby isn't below it yet, so it replaces the game. */
+private fun NavHostController.toLobby() {
+    if (!popBackStack(Routes.LOBBY, inclusive = false)) {
+        navigate(Routes.LOBBY) { popUpTo(Routes.GAME) { inclusive = true } }
+    }
+}
+
+/** To the game, from the lobby or a screen opened from it, leaving the lobby below. */
+private fun NavHostController.toGame() {
+    if (!popBackStack(Routes.GAME, inclusive = false)) {
+        navigate(Routes.GAME) {
+            popUpTo(Routes.LOBBY)
+            launchSingleTop = true
+        }
+    }
+}
+
 @Composable
 fun TargetApp(vm: GameViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -43,7 +67,9 @@ fun TargetApp(vm: GameViewModel) {
 
     var showHelp by rememberSaveable { mutableStateOf(false) }
     var showChanges by rememberSaveable { mutableStateOf(false) }
-    var openedNewGame by rememberSaveable { mutableStateOf(false) }
+    // Where the app opens, worked out once the saved game has loaded: the game
+    // if it was left from an unfinished game, otherwise the lobby.
+    var start by rememberSaveable { mutableStateOf<String?>(null) }
     var tourOpen by rememberSaveable { mutableStateOf(false) }
 
     val packageInfo = remember { context.packageManager.getPackageInfo(context.packageName, 0) }
@@ -58,11 +84,10 @@ fun TargetApp(vm: GameViewModel) {
             if (!freshInstall) showChanges = true
         }
     }
-    // With nothing to resume, go straight to starting a game.
-    LaunchedEffect(state.loading, state.game) {
-        if (!state.loading && state.game == null && !openedNewGame) {
-            openedNewGame = true
-            nav.navigate(Routes.NEW_GAME)
+    LaunchedEffect(state.loading) {
+        if (start == null && !state.loading) {
+            val leftFromGame = vm.settings.lastScreen == SettingsStore.SCREEN_GAME
+            start = if (leftFromGame && state.playing) Routes.GAME else Routes.LOBBY
         }
     }
     val view = LocalView.current
@@ -71,8 +96,15 @@ fun TargetApp(vm: GameViewModel) {
         onDispose { view.keepScreenOn = false }
     }
 
-    NavHost(nav, startDestination = Routes.GAME) {
+    val startRoute = start
+    if (startRoute == null) {
+        PaperBackground {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        }
+    } else NavHost(nav, startDestination = startRoute) {
         composable(Routes.GAME) {
+            LaunchedEffect(Unit) { vm.settings.lastScreen = SettingsStore.SCREEN_GAME }
+            BackHandler { nav.toLobby() }
             // First time a game is on screen, show the tour.
             LaunchedEffect(state.loading, state.game != null, settings.tourSeen) {
                 if (!state.loading && state.game != null && !settings.tourSeen) tourOpen = true
@@ -93,8 +125,8 @@ fun TargetApp(vm: GameViewModel) {
                     submit = vm::submit,
                     shuffle = vm::shuffle,
                     finish = vm::finishGame,
-                    newGame = { nav.navigate(Routes.NEW_GAME) },
-                    savedGames = { nav.navigate(Routes.SAVED) },
+                    lobby = { nav.toLobby() },
+                    keep = vm::setCurrentLocked,
                     options = { nav.navigate(Routes.OPTIONS) },
                     help = { showHelp = true },
                     define = { nav.navigate(Routes.define(it)) },
@@ -104,24 +136,33 @@ fun TargetApp(vm: GameViewModel) {
                 onTourDone = { tourOpen = false; vm.settings.setTourSeen(true) },
             )
         }
-        composable(Routes.NEW_GAME) {
+        composable(Routes.LOBBY) {
+            LaunchedEffect(Unit) { vm.settings.lastScreen = SettingsStore.SCREEN_LOBBY }
             val daily by vm.daily.collectAsStateWithLifecycle()
             val targetDaily by vm.targetDaily.collectAsStateWithLifecycle()
-            NewGameScreen(
+            val kept by vm.kept.collectAsStateWithLifecycle()
+            LobbyScreen(
                 settings,
-                latest = daily.firstOrNull(),
-                today = targetDaily.firstOrNull(),
-                currentSource = state.game?.puzzle?.source,
-                onRefreshDaily = { vm.refreshDaily(); vm.refreshTargetDaily() },
+                current = state.game.takeIf { !state.loading },
+                currentLocked = state.locked,
+                currentIsDay = state.home == null,
+                smhDays = daily,
+                dailyDays = targetDaily,
+                kept = kept,
+                message = state.message,
+                onMessageShown = vm::messageShown,
+                onRefresh = { vm.refreshDaily(); vm.refreshTargetDaily(); vm.refreshKept() },
+                onContinue = { nav.toGame() },
                 onTimed = vm.settings::setTimedGame,
-                onStart = { d, timed -> vm.newGame(d, timed); nav.popBackStack(Routes.GAME, inclusive = false) },
-                onPlayDaily = { id -> vm.playTargetDaily(id); nav.popBackStack(Routes.GAME, inclusive = false) },
+                onStart = { d, timed -> vm.newGame(d, timed); nav.toGame() },
+                onPlayDaily = { id -> vm.playTargetDaily(id); nav.toGame() },
                 onOpenDaily = { nav.navigate(Routes.DAILY) },
-                currentDate = state.game?.puzzle?.date,
-                onPlaySmh = { date -> vm.playDaily(date); nav.popBackStack(Routes.GAME, inclusive = false) },
+                onPlaySmh = { date -> vm.playDaily(date); nav.toGame() },
                 onOpenSmh = { nav.navigate(Routes.SMH) },
-                onBack = { nav.back() },
-                onSavedGames = { nav.navigate(Routes.SAVED) { popUpTo(Routes.GAME) } },
+                onOpenKept = { key -> vm.openKept(key); nav.toGame() },
+                onLock = vm::setLocked,
+                onDelete = vm::deleteKept,
+                onUndoDelete = vm::undoDelete,
                 onOptions = { nav.navigate(Routes.OPTIONS) },
                 onHelp = { showHelp = true },
             )
@@ -132,8 +173,8 @@ fun TargetApp(vm: GameViewModel) {
                 daily = daily,
                 currentDate = state.game?.puzzle?.date,
                 onRefreshDaily = vm::refreshDaily,
-                onPlay = { date -> vm.playDaily(date); nav.popBackStack(Routes.GAME, inclusive = false) },
-                onRestart = { date -> vm.restartDaily(date); nav.popBackStack(Routes.GAME, inclusive = false) },
+                onPlay = { date -> vm.playDaily(date); nav.toGame() },
+                onRestart = { date -> vm.restartDaily(date); nav.toGame() },
                 onBack = { nav.back() },
             )
         }
@@ -143,18 +184,8 @@ fun TargetApp(vm: GameViewModel) {
                 days = days,
                 currentSource = state.game?.puzzle?.source,
                 onRefresh = vm::refreshTargetDaily,
-                onPlay = { id -> vm.playTargetDaily(id); nav.popBackStack(Routes.GAME, inclusive = false) },
-                onRestart = { id -> vm.restartTargetDaily(id); nav.popBackStack(Routes.GAME, inclusive = false) },
-                onBack = { nav.back() },
-            )
-        }
-        composable(Routes.SAVED) {
-            SavedGamesScreen(
-                hasCurrentGame = state.game != null,
-                loadSlots = vm::savedSlots,
-                onSaveCurrent = vm::saveToSlot,
-                onLoad = { vm.loadSlot(it); nav.popBackStack(Routes.GAME, inclusive = false) },
-                onDelete = vm::deleteSlot,
+                onPlay = { id -> vm.playTargetDaily(id); nav.toGame() },
+                onRestart = { id -> vm.restartTargetDaily(id); nav.toGame() },
                 onBack = { nav.back() },
             )
         }
@@ -183,7 +214,7 @@ fun TargetApp(vm: GameViewModel) {
             onChanges = { showHelp = false; showChanges = true },
             onDismiss = { showHelp = false },
             // Offered when there's a game to show it over.
-            onTour = state.game?.let { { showHelp = false; nav.popBackStack(Routes.GAME, inclusive = false); tourOpen = true } },
+            onTour = state.game?.takeIf { start != null }?.let { { showHelp = false; nav.toGame(); tourOpen = true } },
         )
     }
     if (showChanges) ChangesDialog(onDismiss = { showChanges = false })
