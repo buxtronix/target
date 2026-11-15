@@ -167,29 +167,47 @@ fun TimerBar(game: GameState, modifier: Modifier = Modifier) {
     }
 }
 
-/** A found nine-letter word: a tick and the word in green on a green tint. */
+/**
+ * A nine-letter word. Found: a tick and the word in green on a green tint.
+ * Missed: an outline, the word in bold and a "nine-letter word" label, since
+ * without the green it would otherwise look like any other word.
+ */
 @Composable
-fun NineLetterChip(word: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+fun NineLetterChip(word: String, modifier: Modifier = Modifier, found: Boolean = true, onClick: (() -> Unit)? = null) {
     val colors = LocalGameColors.current
+    val shape = RoundedCornerShape(8.dp)
     Row(
         modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(colors.good.copy(alpha = 0.15f))
+            .clip(shape)
+            .then(
+                if (found) Modifier.background(colors.good.copy(alpha = 0.15f))
+                else Modifier.border(1.5.dp, MaterialTheme.colorScheme.outline, shape),
+            )
             .then(if (onClick != null) Modifier.clickable(onClickLabel = "Look up definition", onClick = onClick) else Modifier)
             .padding(horizontal = 8.dp, vertical = 2.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "Nine-letter word found: $word" },
+            .semantics(mergeDescendants = true) {
+                contentDescription = if (found) "Nine-letter word found: $word" else "Nine-letter word, missed: $word"
+            },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (found) 4.dp else 8.dp),
     ) {
-        Icon(Icons.Default.Check, contentDescription = null, tint = colors.good, modifier = Modifier.size(16.dp))
+        if (found) Icon(Icons.Default.Check, contentDescription = null, tint = colors.good, modifier = Modifier.size(16.dp))
         Text(
             word,
             fontFamily = colors.wordFont,
             fontSize = wordSize(20),
             fontWeight = FontWeight.Bold,
-            color = colors.good,
+            color = if (found) colors.good else MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
         )
+        if (!found) {
+            Text(
+                "nine-letter word",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -223,6 +241,8 @@ fun WordList(
     val missed = remember(game.finished, game.playerWords, game.puzzle) {
         if (game.finished) game.missedWords else emptyList()
     }
+    // A missed nine-letter word goes first among the missed, on a line of its own.
+    val missedNine = remember(missed) { missed.filter { it.length == 9 } }
     val missedBonus = remember(game.finished, game.playerWords, game.puzzle) {
         if (game.finished) game.missedBonus else emptyList()
     }
@@ -271,7 +291,12 @@ fun WordList(
         }
         if (missed.isNotEmpty()) {
             item(span = full) { ListHeader("MISSED WORDS (${missed.size})") }
-            items(missed, key = { "m:$it" }) { word ->
+            items(missedNine, key = { "mn:$it" }, span = { GridItemSpan(maxLineSpan) }) { word ->
+                Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
+                    NineLetterChip(word, found = false, onClick = { onWordClick(word) })
+                }
+            }
+            items(missed.filterNot { it in missedNine }, key = { "m:$it" }) { word ->
                 WordRow(word, MaterialTheme.colorScheme.onSurface, strike = false, description = word) {
                     onWordClick(word)
                 }
