@@ -184,11 +184,14 @@ private fun cardColors() = CardDefaults.cardColors(containerColor = MaterialThem
 fun gameName(game: GameState): String =
     puzzleSubtitle(game.puzzle) ?: if (game.timed) "Timed random puzzle" else "Random puzzle"
 
-/** What a game's button says: Playing, Play, Resume or Review. */
+/**
+ * What a game's button says: Play, Resume, Playing (the game in progress) or
+ * Review. A finished game is always Review, even when it's the current game.
+ */
 private fun actionLabel(game: GameState?, current: Boolean = false) = when {
+    game?.finished == true -> "Review"
     current -> "Playing"
     game == null -> "Play"
-    game.finished -> "Review"
     else -> "Resume"
 }
 
@@ -255,6 +258,15 @@ fun LobbyScreen(
                 if (result == SnackbarResult.ActionPerformed) onUndoDelete()
             }
         }
+    }
+
+    // The day being played shows the game as it is now, not its saved copy,
+    // which can be a moment behind.
+    val dailyDays = dailyDays.map { d ->
+        if (currentIsDay && current != null && d.id.source == current.puzzle.source) d.copy(game = current) else d
+    }
+    val smhDays = smhDays.map { d ->
+        if (currentIsDay && current != null && current.puzzle.source == null && d.date == current.puzzle.date) d.copy(game = current) else d
     }
 
     SubScreen(
