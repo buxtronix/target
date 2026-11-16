@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
@@ -88,6 +91,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import androidx.compose.ui.text.style.TextAlign
 import kotlinx.coroutines.launch
 import net.cactii.target.DailyDay
 import net.cactii.target.TargetDailyDay
@@ -97,7 +102,12 @@ import net.cactii.target.data.KeptGame
 import net.cactii.target.data.SaveStore
 import net.cactii.target.data.Settings
 import net.cactii.target.data.ThemeMode
+import net.cactii.target.game.BandStats
 import net.cactii.target.game.DailyId
+import net.cactii.target.game.GameKind
+import net.cactii.target.game.GameRecord
+import net.cactii.target.game.KindStats
+import net.cactii.target.game.StatsSummary
 import net.cactii.target.game.Difficulty
 import net.cactii.target.game.GameState
 import net.cactii.target.game.PuzzleDates
@@ -111,6 +121,7 @@ fun SubScreen(
     title: String,
     onBack: (() -> Unit)?,
     snackbar: SnackbarHostState? = null,
+    actions: @Composable RowScope.() -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     PaperBackground {
@@ -128,6 +139,7 @@ fun SubScreen(
                             }
                         }
                     },
+                    actions = actions,
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 )
             },
@@ -222,6 +234,7 @@ fun LobbyScreen(
     onUndoDelete: () -> Unit,
     onOptions: () -> Unit,
     onHelp: () -> Unit,
+    onStats: () -> Unit,
 ) {
     var difficulty by rememberSaveable { mutableStateOf<Difficulty?>(null) }
     var confirmDelete by remember { mutableStateOf<KeptGame?>(null) }
@@ -252,7 +265,10 @@ fun LobbyScreen(
         d.game?.finished == false && !(currentIsDay && current?.puzzle?.date == d.date)
     }
 
-    SubScreen("Target", onBack = null, snackbar = snackbar) { padding ->
+    SubScreen(
+        "Target", onBack = null, snackbar = snackbar,
+        actions = { IconButton(onClick = onStats) { Icon(Icons.Default.BarChart, contentDescription = "Stats") } },
+    ) { padding ->
         CenteredColumn(padding) {
             current?.let { game -> ContinueCard(game, currentLocked, onContinue) }
 
@@ -712,6 +728,165 @@ private fun TargetDailyRow(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(onClickLabel = "$action ${day.id.title}", onClick = onPlay),
     )
+}
+
+// ---- Stats ----
+
+private fun percent(share: Double) = "${(share * 100).roundToInt()}%"
+
+/** A game's name in stats: "Daily #15", "Monday 9 November" or "Random". */
+private fun recordName(r: GameRecord): String = when (r.kind) {
+    GameKind.DAILY -> "Daily #" + r.key.substringAfter(':')
+    GameKind.SMH -> r.puzzleDate?.let(PuzzleDates::label) ?: r.key
+    GameKind.RANDOM -> "Random"
+}
+
+/** Stats for each kind of puzzle, and records across them all. */
+@Composable
+fun StatsScreen(load: suspend () -> StatsSummary, onBack: () -> Unit) {
+    val summary by produceState<StatsSummary?>(null) { value = load() }
+    SubScreen("Stats", onBack) { padding ->
+        CenteredColumn(padding) {
+            val s = summary
+            if (s == null) {
+                CircularProgressIndicator(Modifier.padding(16.dp))
+                return@CenteredColumn
+            }
+            Text(
+                s.since?.let { "Since ${PuzzleDates.label(it)}" } ?: "Play a game to start your stats.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            KindStatsCard("Daily puzzle", s.daily)
+            KindStatsCard(SmhPuzzle.SOURCE_NAME, s.smh)
+            RandomStatsCard(s.random)
+            Card(colors = cardColors()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Records", style = MaterialTheme.typography.titleMedium)
+                    StatLine("Words found", s.records.wordsFound.toString())
+                    StatLine("Nine-letter words found", s.records.nineLetterWords.toString())
+                    StatLine("Bonus words found", s.records.bonusWords.toString())
+                    StatLine("Longest word", s.records.longest ?: "–")
+                }
+            }
+            Text(
+                "A game counts once you've found a word. A restarted puzzle counts only its first attempt.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatLine(label: String, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** A headline figure: a big number over a short label. */
+@Composable
+private fun StatTile(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun KindStatsCard(title: String, k: KindStats) {
+    Card(colors = cardColors(), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (k.played == 0) {
+                Text("No games yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                return@Column
+            }
+            Row {
+                StatTile(k.played.toString(), "Played", Modifier.weight(1f))
+                StatTile(percent(k.averageShare), "Words found\n(average)", Modifier.weight(1f))
+                StatTile("${k.nineLetter}", "Nine-letter\nwords found", Modifier.weight(1f))
+            }
+            Text("Goal reached", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            GoalBars(k.distribution)
+            k.best?.let { b -> StatLine("Best", "${recordName(b)} · ${b.found} of ${b.size}") }
+        }
+    }
+}
+
+/**
+ * How many games ended at each goal, as horizontal bars: one series, so one
+ * colour, with the count beside each bar in text colour.
+ */
+@Composable
+private fun GoalBars(distribution: List<Pair<String, Int>>) {
+    val max = distribution.maxOf { it.second }.coerceAtLeast(1)
+    val firstGoal = distribution.getOrNull(1)?.first.orEmpty()
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        distribution.forEach { (name, count) ->
+            val label = name.ifEmpty { "Below $firstGoal" }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "$label: $count" },
+            ) {
+                Text(label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(96.dp))
+                Box(Modifier.weight(1f).height(18.dp)) {
+                    if (count > 0) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(count.toFloat() / max)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp))
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                    }
+                }
+                Text(
+                    count.toString(),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.width(32.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RandomStatsCard(bands: List<BandStats>) {
+    Card(colors = cardColors(), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Random puzzles", style = MaterialTheme.typography.titleMedium)
+            if (bands.all { it.played == 0 }) {
+                Text("No games yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                return@Column
+            }
+            bands.filter { it.played > 0 }.forEach { b ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("${b.difficulty.label} words", style = MaterialTheme.typography.labelLarge)
+                    Row {
+                        StatTile(b.played.toString(), "Played", Modifier.weight(1f))
+                        StatTile(percent(b.averageShare), "Average", Modifier.weight(1f))
+                        StatTile(percent(b.bestShare), "Best", Modifier.weight(1f))
+                    }
+                    if (b.timedPlayed > 0) {
+                        StatLine(
+                            "Timed games: ${b.timedPlayed}",
+                            "Most words: ${b.timedMostWords}",
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 // ---- Options ----

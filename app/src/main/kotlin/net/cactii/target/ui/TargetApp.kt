@@ -33,6 +33,7 @@ private object Routes {
     const val SMH = "smh"
     const val DAILY = "daily"
     const val OPTIONS = "options"
+    const val STATS = "stats"
     const val DEFINE = "define/{word}"
     fun define(word: String) = "define/$word"
 }
@@ -165,7 +166,11 @@ fun TargetApp(vm: GameViewModel) {
                 onUndoDelete = vm::undoDelete,
                 onOptions = { nav.navigate(Routes.OPTIONS) },
                 onHelp = { showHelp = true },
+                onStats = { nav.navigate(Routes.STATS) },
             )
+        }
+        composable(Routes.STATS) {
+            StatsScreen(load = vm::statsSummary, onBack = { nav.back() })
         }
         composable(Routes.SMH) {
             val daily by vm.daily.collectAsStateWithLifecycle()

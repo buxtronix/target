@@ -18,6 +18,7 @@ import net.cactii.target.data.AndroidWordFiles
 import net.cactii.target.data.DailyFetch
 import net.cactii.target.data.DailyStore
 import net.cactii.target.data.SmhClient
+import net.cactii.target.data.StatsStore
 import net.cactii.target.data.SaveStore
 import net.cactii.target.data.KeptGame
 import net.cactii.target.data.SettingsStore
@@ -29,6 +30,8 @@ import net.cactii.target.game.Difficulty
 import net.cactii.target.game.GameState
 import net.cactii.target.game.PuzzleDates
 import net.cactii.target.game.Spelling
+import net.cactii.target.game.Stats
+import net.cactii.target.game.StatsSummary
 import net.cactii.target.game.SubmitResult
 import net.cactii.target.game.Target
 import net.cactii.target.game.submit
@@ -89,6 +92,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val saveDispatcher = Dispatchers.IO.limitedParallelism(1)
     private val dailyStore = DailyStore(app.filesDir, "daily")
     private val targetDailyStore = DailyStore(app.filesDir, "target_daily")
+    private val stats = StatsStore(app.filesDir)
     private val wordFiles = AndroidWordFiles(app)
     private val pools = DailyPools(wordFiles)
     private var dictionary: Dictionary? = null
@@ -118,7 +122,19 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            val (saved, home) = withContext(saveDispatcher) { saves.loadCurrent() to saves.home }
+            val (saved, home) = withContext(saveDispatcher) {
+                val current = saves.loadCurrent()
+                // The first run with stats starts them from the saved games, before
+                // the daily lists are refreshed and older days pruned.
+                if (!stats.exists()) {
+                    stats.seed(
+                        dailyStore.all() + targetDailyStore.all() +
+                            saves.kept().map { it.state to it.lastPlayed } +
+                            listOfNotNull(current?.let { it to saves.currentModified() }),
+                    )
+                }
+                current to saves.home
+            }
             val game = saved?.let(::untimedIfNotRandom)?.let { withBonus(it) }
             _state.update { it.copy(loading = false, game = game, home = home) }
             updateTimer()
@@ -228,6 +244,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---- Kept games ----
+
+    /** The stats screen's figures. */
+    suspend fun statsSummary(): StatsSummary = withContext(saveDispatcher) { Stats.summary(stats.all()) }
 
     fun refreshKept() {
         viewModelScope.launch { _kept.value = withContext(saveDispatcher) { saves.kept() } }
@@ -339,6 +358,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Starts a daily puzzle again from scratch (untimed). */
     fun restartTargetDaily(id: DailyId) {
         viewModelScope.launch {
+            withContext(saveDispatcher) { stats.restarted(Stats.dailyKey(id)) }
             val current = _state.value.game?.takeIf { it.puzzle.source == id.source }
             val puzzle = current?.puzzle
                 ?: withContext(saveDispatcher) { targetDailyStore.load(id.key) }?.let { withBonus(it).puzzle }
@@ -353,6 +373,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val puzzle = _state.value.game?.puzzle ?: return
         // A locked copy (from an old saved game) restarts in place, leaving the day's own progress alone.
         if (_state.value.home != null) {
+            viewModelScope.launch(saveDispatcher) { stats.restarted(Stats.key(puzzle)) }
             _state.update { it.copy(game = GameState.start(puzzle, timed = false), selection = emptyList(), flash = null) }
             updateTimer()
             save()
@@ -401,6 +422,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun restartDaily(date: String) {
         viewModelScope.launch {
+            withContext(saveDispatcher) { stats.restarted(Stats.smhKey(date)) }
             val current = _state.value.game?.takeIf { it.puzzle.date == date }
             val puzzle = current?.puzzle
                 ?: withContext(saveDispatcher) { dailyStore.load(date) }?.let { withBonus(it).puzzle }
@@ -475,6 +497,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(saveDispatcher) {
             saves.saveCurrent(game)
             if (saves.home == null) saveDayCopy(game)
+            stats.update(game)
         }
     }
 
@@ -489,6 +512,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         _state.value.game?.let {
             saves.saveCurrent(it)
             if (saves.home == null) saveDayCopy(it)
+            stats.update(it)
         }
     }
 }

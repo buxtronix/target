@@ -33,6 +33,12 @@ class DailyStore(filesDir: File, dirName: String) {
         }
     }
 
+    /** Every stored day's game, with when it was last saved. */
+    fun all(): List<Pair<GameState, Long>> =
+        (dir.listFiles { f -> f.isFile && !f.name.endsWith(".tmp") } ?: emptyArray()).mapNotNull { f ->
+            load(f.name)?.let { it to f.lastModified() }
+        }
+
     /** Deletes puzzles that are no longer offered. */
     fun keepOnly(keys: Collection<String>) = deleteIf { it !in keys }
 
