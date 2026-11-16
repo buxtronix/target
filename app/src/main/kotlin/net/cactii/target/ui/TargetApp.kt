@@ -12,7 +12,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import android.os.SystemClock
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import net.cactii.target.data.KeepScreen
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -88,18 +95,41 @@ fun TargetApp(vm: GameViewModel) {
             start = if (leftFromGame && state.playing) Routes.GAME else Routes.LOBBY
         }
     }
+    // Keep the screen on while a game is being played: always, never, or for
+    // two minutes after the last touch. Touches restart the wait.
     val view = LocalView.current
-    DisposableEffect(settings.keepScreenOn, state.playing) {
-        view.keepScreenOn = settings.keepScreenOn && state.playing
-        onDispose { view.keepScreenOn = false }
+    val touches = remember { MutableStateFlow(SystemClock.uptimeMillis()) }
+    LaunchedEffect(settings.keepScreen, state.playing) {
+        when {
+            !state.playing || settings.keepScreen == KeepScreen.NEVER -> view.keepScreenOn = false
+            settings.keepScreen == KeepScreen.ALWAYS -> view.keepScreenOn = true
+            else -> touches.collectLatest {
+                view.keepScreenOn = true
+                delay(KeepScreen.IDLE_MS)
+                view.keepScreenOn = false
+            }
+        }
     }
+    DisposableEffect(Unit) { onDispose { view.keepScreenOn = false } }
+    val elapsed = vm.elapsed.collectAsStateWithLifecycle()
 
     val startRoute = start
     if (startRoute == null) {
         PaperBackground {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         }
-    } else NavHost(nav, startDestination = startRoute) {
+    } else NavHost(
+        nav, startDestination = startRoute,
+        // Sees every touch on the way down, without taking it.
+        modifier = Modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    awaitPointerEvent(PointerEventPass.Initial)
+                    touches.value = SystemClock.uptimeMillis()
+                }
+            }
+        },
+    ) {
         composable(Routes.GAME) {
             LaunchedEffect(Unit) { vm.settings.lastScreen = SettingsStore.SCREEN_GAME }
             BackHandler { nav.toLobby() }
@@ -125,6 +155,7 @@ fun TargetApp(vm: GameViewModel) {
                     finish = vm::finishGame,
                     lobby = { nav.toLobby() },
                     keep = vm::setCurrentLocked,
+                    elapsed = elapsed,
                     options = { nav.navigate(Routes.OPTIONS) },
                     help = { showHelp = true },
                     define = { nav.navigate(Routes.define(it)) },
@@ -171,7 +202,9 @@ fun TargetApp(vm: GameViewModel) {
                 settings,
                 onTheme = vm.settings::setTheme,
                 onSpelling = vm.settings::setSpelling,
-                onKeepScreenOn = vm.settings::setKeepScreenOn,
+                onKeepScreen = vm.settings::setKeepScreen,
+                onShowElapsed = vm.settings::setShowElapsed,
+                onShareTime = vm.settings::setShareTime,
                 onSounds = vm.settings::setSounds,
                 onHaptics = vm.settings::setHaptics,
                 onLengthHints = vm.settings::setLengthHints,

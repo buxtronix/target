@@ -20,12 +20,28 @@ enum class ThemeMode(val prefValue: String, val label: String) {
     }
 }
 
+/** When the screen is kept on while a game is being played. */
+enum class KeepScreen(val prefValue: String, val label: String) {
+    NEVER("never", "Never"),
+    ALWAYS("always", "Always"),
+    TWO_MINUTES("2min", "For 2 minutes after a touch");
+
+    companion object {
+        /** How long [TWO_MINUTES] keeps the screen on after the last touch. */
+        const val IDLE_MS = 2 * 60_000L
+    }
+}
+
 data class Settings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val spelling: Spelling = Spelling.BRITISH,
     /** False until the player has picked a spelling (the old "2" value). */
     val spellingChosen: Boolean = false,
-    val keepScreenOn: Boolean = true,
+    val keepScreen: KeepScreen = KeepScreen.TWO_MINUTES,
+    /** Show a clock counting up on untimed games. */
+    val showElapsed: Boolean = false,
+    /** Add the time to shared results. */
+    val shareTime: Boolean = false,
     val sounds: Boolean = true,
     /** Vibrate on taps, submissions and goals. */
     val haptics: Boolean = true,
@@ -57,7 +73,9 @@ class SettingsStore(context: Context) {
             theme = ThemeMode.fromPref(prefs.getString("theme", null)),
             spelling = Spelling.fromPref(dict),
             spellingChosen = dict != "2",
-            keepScreenOn = prefs.getBoolean("wakelock", true),
+            keepScreen = readKeepScreen(),
+            showElapsed = prefs.getBoolean("show_elapsed", false),
+            shareTime = prefs.getBoolean("share_time", false),
             sounds = prefs.getBoolean("sounds", true),
             haptics = prefs.getBoolean("haptics", true),
             lengthHints = prefs.getBoolean("length_hints", true),
@@ -68,6 +86,16 @@ class SettingsStore(context: Context) {
         )
     }
 
+    /**
+     * "keep_screen" once chosen. Before that, the 1.x on/off "wakelock" pref if
+     * the player set it (on = Always, off = Never), else 2 minutes.
+     */
+    private fun readKeepScreen(): KeepScreen {
+        prefs.getString("keep_screen", null)?.let { v -> KeepScreen.entries.firstOrNull { it.prefValue == v }?.let { return it } }
+        if (prefs.contains("wakelock")) return if (prefs.getBoolean("wakelock", true)) KeepScreen.ALWAYS else KeepScreen.NEVER
+        return KeepScreen.TWO_MINUTES
+    }
+
     private fun edit(block: SharedPreferences.Editor.() -> Unit) {
         prefs.edit().apply(block).apply()
         _settings.value = read()
@@ -75,7 +103,13 @@ class SettingsStore(context: Context) {
 
     fun setSpelling(spelling: Spelling) = edit { putString("dictpref", spelling.prefValue) }
     fun setTheme(theme: ThemeMode) = edit { putString("theme", theme.prefValue) }
-    fun setKeepScreenOn(on: Boolean) = edit { putBoolean("wakelock", on) }
+    // "wakelock" is kept up to date too, for older versions.
+    fun setKeepScreen(mode: KeepScreen) = edit {
+        putString("keep_screen", mode.prefValue)
+        putBoolean("wakelock", mode != KeepScreen.NEVER)
+    }
+    fun setShowElapsed(on: Boolean) = edit { putBoolean("show_elapsed", on) }
+    fun setShareTime(on: Boolean) = edit { putBoolean("share_time", on) }
     fun setSounds(on: Boolean) = edit { putBoolean("sounds", on) }
     fun setHaptics(on: Boolean) = edit { putBoolean("haptics", on) }
     fun setLengthHints(on: Boolean) = edit { putBoolean("length_hints", on) }

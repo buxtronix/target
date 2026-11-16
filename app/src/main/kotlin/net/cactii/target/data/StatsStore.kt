@@ -28,17 +28,22 @@ class StatsStore(
     @Synchronized
     fun all(): List<GameRecord> = records().values.toList()
 
-    /** Records [game]'s progress. */
+    /** Records [game]'s progress, with its active time if it's being counted. Returns its record. */
     @Synchronized
-    fun update(game: GameState) {
+    fun update(game: GameState, elapsedMs: Long? = null): GameRecord? {
         val records = records()
         val key = Stats.key(game.puzzle)
         val previous = records[key]
-        val next = Stats.record(previous, game, today()) ?: return
-        if (next == previous) return
+        val next = Stats.record(previous, game, today(), elapsedMs) ?: return null
+        if (next == previous) return next
         records[key] = next
         write()
+        return next
     }
+
+    /** The record for [key] (see [Stats.key]), if there is one. */
+    @Synchronized
+    fun get(key: String): GameRecord? = records()[key]
 
     /** The game with record [key] (see [Stats.key]) is being restarted: only the first attempt counts. */
     @Synchronized

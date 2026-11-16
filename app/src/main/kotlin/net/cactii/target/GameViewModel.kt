@@ -21,6 +21,7 @@ import net.cactii.target.data.SmhClient
 import net.cactii.target.data.StatsStore
 import net.cactii.target.data.SaveStore
 import net.cactii.target.data.KeptGame
+import net.cactii.target.game.GameRecord
 import net.cactii.target.data.SettingsStore
 import net.cactii.target.game.DailyId
 import net.cactii.target.game.DailyPools
@@ -68,6 +69,13 @@ data class GameUiState(
     val message: String? = null,
     /** The kept file the current game belongs to (see [SaveStore]); null for daily and newspaper puzzles. */
     val home: String? = null,
+    /** The current game's stats record, once it has one (for its times). */
+    val record: GameRecord? = null,
+    /**
+     * The current game's time is being counted: it was counted from the start
+     * and isn't a restarted puzzle. See [GameViewModel.elapsed].
+     */
+    val timeKnown: Boolean = true,
 ) {
     /** The current game is locked: kept until deleted. */
     val locked: Boolean get() = home?.let(SaveStore::isLocked) == true
@@ -116,6 +124,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** The last game deleted from the lobby, so it can be put back. */
     private var lastDeleted: Pair<String, String>? = null
 
+    private val _elapsed = MutableStateFlow(0L)
+    /**
+     * The current game's active play time. Kept apart from [state] so that a
+     * clock ticking doesn't redraw the whole game screen.
+     */
+    val elapsed: StateFlow<Long> = _elapsed.asStateFlow()
+
     private var timerJob: Job? = null
     private var gameVisible = false
     private var tourOpen = false
@@ -136,7 +151,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 current to saves.home
             }
             val game = saved?.let(::untimedIfNotRandom)?.let { withBonus(it) }
-            _state.update { it.copy(loading = false, game = game, home = home) }
+            val record = game?.let { g -> withContext(saveDispatcher) { stats.get(Stats.key(g.puzzle)) } }
+            _state.update { it.copy(loading = false, game = game, home = home).withTiming(record) }
             updateTimer()
             refreshKept()
         }
@@ -219,7 +235,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
      * game now belongs to, and of any games dropped to make room).
      */
     private suspend fun makeCurrent(game: GameState, store: SaveStore.(GameState) -> List<KeptGame>) {
-        _state.update { it.copy(loading = false, game = game, selection = emptyList(), flash = null) }
+        val record = withContext(saveDispatcher) { stats.get(Stats.key(game.puzzle)) }
+        _state.update { it.copy(loading = false, game = game, selection = emptyList(), flash = null).withTiming(record) }
         updateTimer()
         val (home, dropped) = withContext(saveDispatcher) {
             val dropped = saves.store(game)
@@ -229,6 +246,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(home = home) }
         announceDropped(dropped)
         refreshKept()
+    }
+
+    /**
+     * The state with [record]'s timing: a game resumes with its recorded time,
+     * unless that's unknown or it's a restarted puzzle, which aren't timed.
+     */
+    private fun GameUiState.withTiming(record: GameRecord?): GameUiState {
+        val known = record == null || (!record.frozen && record.activeMs != null)
+        _elapsed.value = if (known) record?.activeMs ?: 0L else 0L
+        return copy(record = record, timeKnown = known)
     }
 
     /** A daily or newspaper puzzle, which keeps its own per-day copy. */
@@ -264,7 +291,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val (game, dropped) = opened
-            _state.update { it.copy(loading = false, game = withBonus(untimedIfNotRandom(game)), home = key) }
+            val record = withContext(saveDispatcher) { stats.get(Stats.key(game.puzzle)) }
+            _state.update { it.copy(loading = false, game = withBonus(untimedIfNotRandom(game)), home = key).withTiming(record) }
             updateTimer()
             announceDropped(dropped)
             refreshKept()
@@ -374,7 +402,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         // A locked copy (from an old saved game) restarts in place, leaving the day's own progress alone.
         if (_state.value.home != null) {
             viewModelScope.launch(saveDispatcher) { stats.restarted(Stats.key(puzzle)) }
-            _state.update { it.copy(game = GameState.start(puzzle, timed = false), selection = emptyList(), flash = null) }
+            _elapsed.value = 0
+            _state.update {
+                it.copy(game = GameState.start(puzzle, timed = false), selection = emptyList(), flash = null, timeKnown = false)
+            }
             updateTimer()
             save()
             return
@@ -464,28 +495,41 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         updateTimer()
     }
 
+    /**
+     * The clock runs while an unfinished game is on show (not under the tour):
+     * it counts the game's active time, and ticks a timed game down.
+     */
     private fun updateTimer() {
         val game = _state.value.game
-        val shouldRun = gameVisible && !tourOpen && game != null && game.timed && !game.finished
+        val shouldRun = gameVisible && !tourOpen && game != null && !game.finished
         if (shouldRun == (timerJob?.isActive == true)) return
         timerJob?.cancel()
         timerJob = null
         if (!shouldRun) return
+        val key = Stats.key(game!!.puzzle)
         timerJob = viewModelScope.launch {
             var last = SystemClock.elapsedRealtime()
-            while (isActive) {
-                delay(100)
-                val now = SystemClock.elapsedRealtime()
-                val elapsed = now - last
-                last = now
-                val game = _state.value.game ?: break
-                val next = game.tick(elapsed)
-                if (next.finished) {
-                    _state.update { it.copy(game = next, selection = emptyList(), flash = Flash("Time's up!", Flash.Kind.BAD, timeUp = true)) }
-                    save()
-                    break
+            try {
+                while (isActive) {
+                    delay(if (game.timed) 100 else 250)
+                    val now = SystemClock.elapsedRealtime()
+                    val elapsed = now - last
+                    last = now
+                    val current = _state.value.game ?: break
+                    _elapsed.value += elapsed
+                    if (!current.timed) continue
+                    val next = current.tick(elapsed)
+                    if (next.finished) {
+                        _state.update { it.copy(game = next, selection = emptyList(), flash = Flash("Time's up!", Flash.Kind.BAD, timeUp = true)) }
+                        save()
+                        break
+                    }
+                    _state.update { it.copy(game = next) }
                 }
-                _state.update { it.copy(game = next) }
+            } finally {
+                // The part since the last tick, if it's still the same game.
+                val g = _state.value.game
+                if (g != null && Stats.key(g.puzzle) == key) _elapsed.value += SystemClock.elapsedRealtime() - last
             }
         }
     }
@@ -494,10 +538,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun save() {
         val game = _state.value.game ?: return
+        val time = _elapsed.value.takeIf { _state.value.timeKnown }
         viewModelScope.launch(saveDispatcher) {
             saves.saveCurrent(game)
             if (saves.home == null) saveDayCopy(game)
-            stats.update(game)
+            val record = stats.update(game, time)
+            // The word sheet shows the record's times once the game is finished.
+            if (record != null) _state.update { s -> if (s.game?.puzzle?.let(Stats::key) == record.key) s.copy(record = record) else s }
         }
     }
 
@@ -512,7 +559,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         _state.value.game?.let {
             saves.saveCurrent(it)
             if (saves.home == null) saveDayCopy(it)
-            stats.update(it)
+            stats.update(it, _elapsed.value.takeIf { _state.value.timeKnown })
         }
     }
 }

@@ -105,6 +105,7 @@ import net.cactii.target.DailyDay
 import net.cactii.target.TargetDailyDay
 import net.cactii.target.data.DefinitionResult
 import net.cactii.target.data.DictClient
+import net.cactii.target.data.KeepScreen
 import net.cactii.target.data.KeptGame
 import net.cactii.target.data.SaveStore
 import net.cactii.target.data.Settings
@@ -113,6 +114,9 @@ import net.cactii.target.game.BandStats
 import net.cactii.target.game.DailyId
 import net.cactii.target.game.GameKind
 import net.cactii.target.game.GameRecord
+import net.cactii.target.game.GoalTime
+import net.cactii.target.game.Stats
+import net.cactii.target.game.Trend
 import net.cactii.target.game.KindStats
 import net.cactii.target.game.StatsSummary
 import net.cactii.target.game.Difficulty
@@ -675,7 +679,8 @@ private fun StatsContent(s: StatsSummary?) {
         }
     }
     Text(
-        "A game counts once you've found a word. A restarted puzzle counts only its first attempt.",
+        "A game counts once you've found a word. A restarted puzzle counts only its first attempt. " +
+            "Times are active play: only while the game is on screen.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -720,6 +725,7 @@ private fun KindStatsCard(title: String, k: KindStats) {
             Text("Goal reached", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             GoalBars(k.distribution)
             k.best?.let { b -> StatLine("Best", "${recordName(b)} · ${b.found} of ${b.size}") }
+            GoalTimes(k.goalTimes, k.trend)
         }
     }
 }
@@ -763,6 +769,34 @@ private fun GoalBars(distribution: List<Pair<String, Int>>) {
     }
 }
 
+/**
+ * Typical (median) and best time to each goal, and whether the first goal is
+ * coming sooner lately. Times are only known for games played since they
+ * were recorded.
+ */
+@Composable
+private fun GoalTimes(times: List<GoalTime>, trend: Trend?) {
+    val known = times.filter { it.games > 0 }
+    if (known.isEmpty()) return
+    Text("Time to reach", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    known.forEach { t ->
+        StatLine(t.name, "typically ${Stats.formatTime(t.typicalMs!!)} · best ${Stats.formatTime(t.bestMs!!)}")
+    }
+    trend?.let { tr ->
+        val first = times.first().name
+        val change = when {
+            tr.recentMs < tr.earlierMs -> "faster than the ${tr.games} before (${Stats.formatTime(tr.earlierMs)})"
+            tr.recentMs > tr.earlierMs -> "slower than the ${tr.games} before (${Stats.formatTime(tr.earlierMs)})"
+            else -> "the same as the ${tr.games} before"
+        }
+        Text(
+            "Your last ${tr.games} games: $first in ${Stats.formatTime(tr.recentMs)}, $change.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 @Composable
 private fun RandomStatsCard(bands: List<BandStats>) {
     Card(colors = cardColors(), modifier = Modifier.fillMaxWidth()) {
@@ -779,6 +813,9 @@ private fun RandomStatsCard(bands: List<BandStats>) {
                         StatTile(b.played.toString(), "Played", Modifier.weight(1f))
                         StatTile(percent(b.averageShare), "Average", Modifier.weight(1f))
                         StatTile(percent(b.bestShare), "Best", Modifier.weight(1f))
+                    }
+                    b.firstGoal?.takeIf { it.games > 0 }?.let { t ->
+                        StatLine("Time to ${t.name}", "typically ${Stats.formatTime(t.typicalMs!!)} · best ${Stats.formatTime(t.bestMs!!)}")
                     }
                     if (b.timedPlayed > 0) {
                         StatLine(
@@ -799,7 +836,9 @@ fun OptionsScreen(
     settings: Settings,
     onTheme: (ThemeMode) -> Unit,
     onSpelling: (Spelling) -> Unit,
-    onKeepScreenOn: (Boolean) -> Unit,
+    onKeepScreen: (KeepScreen) -> Unit,
+    onShowElapsed: (Boolean) -> Unit,
+    onShareTime: (Boolean) -> Unit,
     onSounds: (Boolean) -> Unit,
     onHaptics: (Boolean) -> Unit,
     onLengthHints: (Boolean) -> Unit,
@@ -809,6 +848,7 @@ fun OptionsScreen(
 ) {
     var pickTheme by remember { mutableStateOf(false) }
     var pickSpelling by remember { mutableStateOf(false) }
+    var pickKeepScreen by remember { mutableStateOf(false) }
     val itemColors = ListItemDefaults.colors(containerColor = Color.Transparent)
     SubScreen("Options", onBack) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
@@ -826,7 +866,14 @@ fun OptionsScreen(
                     colors = itemColors,
                     modifier = Modifier.clickable(onClickLabel = "Choose spelling") { pickSpelling = true },
                 )
-                SwitchItem("Keep screen on", "While the game is open", settings.keepScreenOn, onKeepScreenOn)
+                ListItem(
+                    headlineContent = { Text("Keep screen on") },
+                    supportingContent = { Text("While playing: ${settings.keepScreen.label.lowercase()}") },
+                    colors = itemColors,
+                    modifier = Modifier.clickable(onClickLabel = "Choose when to keep the screen on") { pickKeepScreen = true },
+                )
+                SwitchItem("Show elapsed time", "A clock counting up on untimed games", settings.showElapsed, onShowElapsed)
+                SwitchItem("Time in shared results", "e.g. \"Very good in 9:40\"", settings.shareTime, onShareTime)
                 SwitchItem("Sounds", "Click when tapping letters and buttons", settings.sounds, onSounds)
                 SwitchItem("Vibration", "Buzz for letters, words and goals", settings.haptics, onHaptics)
                 SwitchItem("Words by length", "Show how many words of each length there are to find", settings.lengthHints, onLengthHints)
@@ -837,6 +884,9 @@ fun OptionsScreen(
     }
     if (pickTheme) {
         ChoiceDialog("Theme", ThemeMode.entries, settings.theme, { it.label }, onTheme) { pickTheme = false }
+    }
+    if (pickKeepScreen) {
+        ChoiceDialog("Keep screen on", KeepScreen.entries, settings.keepScreen, { it.label }, onKeepScreen) { pickKeepScreen = false }
     }
     if (pickSpelling) {
         ChoiceDialog("Spelling", Spelling.entries, settings.spelling, { it.label }, onSpelling) { pickSpelling = false }

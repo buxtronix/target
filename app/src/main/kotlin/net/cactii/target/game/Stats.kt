@@ -40,7 +40,18 @@ data class GameRecord(
     val lastPlayed: String,
     /** The puzzle was restarted: only the first attempt counts, so this stays as it was. */
     val frozen: Boolean = false,
+    /** Active play time, or null if unknown (games from before times were kept). */
+    val activeMs: Long? = null,
+    /** Active time when the first word was found. */
+    val firstWordMs: Long? = null,
+    /** Active time when each goal was reached; null where unknown. */
+    val goalMs: List<Long?> = emptyList(),
+    /** Active time when the nine-letter word was found. */
+    val nineMs: Long? = null,
 ) {
+    /** Any word found, counted or bonus. A record can exist before then, to keep its time. */
+    val hasWords: Boolean get() = found > 0 || bonus > 0
+
     /** The share of the answers found, 0 to 1. */
     val share: Double get() = if (size == 0) 0.0 else found.toDouble() / size
 
@@ -60,7 +71,17 @@ data class KindStats(
     /** Games in which the nine-letter word was found. */
     val nineLetter: Int,
     val best: GameRecord?,
+    /** Time to each goal, from games whose times are known. */
+    val goalTimes: List<GoalTime> = emptyList(),
+    /** Typical time to the first goal lately, against before. */
+    val trend: Trend? = null,
 )
+
+/** Time to reach one goal: [typicalMs] is the median. */
+data class GoalTime(val name: String, val games: Int, val typicalMs: Long?, val bestMs: Long?)
+
+/** Typical (median) time to the first goal in the last [games] games, and in the [games] before them. */
+data class Trend(val games: Int, val recentMs: Long, val earlierMs: Long)
 
 /** Stats for random puzzles of one word count. */
 data class BandStats(
@@ -71,6 +92,8 @@ data class BandStats(
     val timedPlayed: Int,
     /** The most words found in one timed game. */
     val timedMostWords: Int,
+    /** Time to the first goal (untimed games, whose times are known). */
+    val firstGoal: GoalTime? = null,
 )
 
 /** Records across every kind of game. */
@@ -127,13 +150,22 @@ object Stats {
      * The record for [game] after it was played on [today], given its previous
      * record. Null for a game with no words yet. A frozen record stays as it is.
      */
-    fun record(previous: GameRecord?, game: GameState, today: String): GameRecord? {
+    fun record(previous: GameRecord?, game: GameState, today: String, elapsedMs: Long? = null): GameRecord? {
         if (previous?.frozen == true) return previous
-        if (!hasWords(game)) return previous
+        val words = hasWords(game)
+        // A game with no words yet is only recorded to keep its time.
+        if (!words && previous == null && (elapsedMs ?: 0) < 1_000) return null
         val puzzle = game.puzzle
         val targets = puzzle.targets
         val reached = targets.count { game.correctCount >= it.words }
-        val dates = previous?.goalDates.orEmpty().take(reached).let { kept -> kept + List(reached - kept.size) { today } }
+        val hadWords = previous?.hasWords == true
+        val dates = if (!words) emptyList() else
+            previous?.goalDates.orEmpty().take(reached).let { kept -> kept + List(reached - kept.size) { today } }
+        // A game's time is only known if it was counted from the start.
+        val known = previous == null || previous.activeMs != null
+        val now = if (known) elapsedMs else null
+        val goalTimes = previous?.goalMs.orEmpty().take(reached).let { kept -> kept + List(reached - kept.size) { now } }
+        val nine = game.nineLetterFound.isNotEmpty()
         val next = GameRecord(
             key = key(puzzle),
             kind = kind(puzzle),
@@ -142,14 +174,24 @@ object Stats {
             found = game.correctCount,
             goalNames = targets.map { it.label },
             goalsReached = maxOf(reached, previous?.goalsReached ?: 0),
-            nineLetter = game.nineLetterFound.isNotEmpty(),
+            nineLetter = nine,
             bonus = game.bonusFound.size,
             timed = game.timed,
             finished = game.finished,
             longest = longest(game),
-            firstPlayed = previous?.firstPlayed ?: today,
+            firstPlayed = when {
+                hadWords -> previous!!.firstPlayed
+                words -> today
+                else -> ""
+            },
             goalDates = if (previous != null && previous.goalDates.size > dates.size) previous.goalDates else dates,
             lastPlayed = previous?.lastPlayed ?: today,
+            activeMs = if (known) (elapsedMs ?: previous?.activeMs) else null,
+            firstWordMs = if (hadWords) previous!!.firstWordMs else if (words) now else null,
+            // No known goal times at all is stored as none, which is how the file reads it back.
+            goalMs = (if (previous != null && previous.goalMs.size > goalTimes.size) previous.goalMs else goalTimes)
+                .takeUnless { times -> times.all { it == null } }.orEmpty(),
+            nineMs = previous?.nineMs ?: if (nine && previous?.nineLetter != true) now else null,
         )
         if (previous != null && next.copy(lastPlayed = previous.lastPlayed) == previous) return previous
         return next.copy(lastPlayed = today)
@@ -193,6 +235,10 @@ object Stats {
                 "goaldates" to r.goalDates.joinToString("|") { clean(it) },
                 "last" to clean(r.lastPlayed),
                 "frozen" to (if (r.frozen) "1" else "0"),
+                "active" to r.activeMs?.toString().orEmpty(),
+                "firstms" to r.firstWordMs?.toString().orEmpty(),
+                "goalms" to r.goalMs.joinToString("|") { it?.toString().orEmpty() },
+                "ninems" to r.nineMs?.toString().orEmpty(),
             )
             append(fields.joinToString("\t") { (k, v) -> "$k=$v" }).append('\n')
         }
@@ -229,6 +275,10 @@ object Stats {
                     goalDates = f["goaldates"].orEmpty().split('|').let { if (it == listOf("")) emptyList() else it },
                     lastPlayed = f["last"].orEmpty(),
                     frozen = f["frozen"] == "1",
+                    activeMs = f["active"]?.toLongOrNull(),
+                    firstWordMs = f["firstms"]?.toLongOrNull(),
+                    goalMs = f["goalms"].orEmpty().let { v -> if (v.isEmpty()) emptyList() else v.split('|').map { it.toLongOrNull() } },
+                    nineMs = f["ninems"]?.toLongOrNull(),
                 )
             }.getOrNull()
         }
@@ -236,7 +286,12 @@ object Stats {
 
     // ---- Summary ----
 
-    fun summary(records: Collection<GameRecord>): StatsSummary {
+    /** Games in a trend comparison: the latest this many, against the same number before. */
+    const val TREND_GAMES = 10
+
+    fun summary(all: Collection<GameRecord>): StatsSummary {
+        // A record with no words only holds time spent on a game not yet played.
+        val records = all.filter { it.hasWords }
         val byKind = records.groupBy { it.kind }
         val random = byKind[GameKind.RANDOM].orEmpty()
         // A day's puzzle can't have been played before its day, so for a record whose
@@ -256,6 +311,7 @@ object Stats {
                     bestShare = band.maxOfOrNull { it.share } ?: 0.0,
                     timedPlayed = timed.size,
                     timedMostWords = timed.maxOfOrNull { it.found } ?: 0,
+                    firstGoal = goalTime(band, 0, "Good"),
                 )
             },
             records = Records(
@@ -280,6 +336,51 @@ object Stats {
             averageShare = games.map { it.share }.average().takeUnless { it.isNaN() } ?: 0.0,
             nineLetter = games.count { it.nineLetter },
             best = games.maxWithOrNull(compareBy<GameRecord> { it.share }.thenBy { it.found }),
+            goalTimes = names.indices.map { i -> goalTime(games, i, names[i]) },
+            trend = trend(games),
         )
+    }
+
+    private fun goalTime(games: List<GameRecord>, index: Int, name: String): GoalTime {
+        val times = games.mapNotNull { it.goalMs.getOrNull(index) }
+        return GoalTime(name, times.size, median(times), times.minOrNull())
+    }
+
+    /** Needs at least a few games in each half to say anything. */
+    private fun trend(games: List<GameRecord>): Trend? {
+        val timed = games.filter { it.goalMs.getOrNull(0) != null }
+            .sortedBy { it.puzzleDate ?: it.lastPlayed }
+            .map { it.goalMs[0]!! }
+        val recent = timed.takeLast(TREND_GAMES)
+        val earlier = timed.dropLast(TREND_GAMES).takeLast(TREND_GAMES)
+        if (recent.size < 3 || earlier.size < 3) return null
+        return Trend(TREND_GAMES, median(recent)!!, median(earlier)!!)
+    }
+
+    fun median(values: List<Long>): Long? {
+        if (values.isEmpty()) return null
+        val sorted = values.sorted()
+        val mid = sorted.size / 2
+        return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2
+    }
+
+    /** "3:05", or "1:02:05" past an hour. */
+    fun formatTime(ms: Long): String {
+        val total = ms / 1000
+        val h = total / 3600
+        val m = (total % 3600) / 60
+        val sec = total % 60
+        return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+    }
+
+    /** The time to share with a result: to the highest goal reached, or the whole time if none. */
+    fun shareTime(r: GameRecord): Long? =
+        if (r.goalsReached > 0) r.goalMs.getOrNull(r.goalsReached - 1) else r.activeMs
+
+    /** "Good in 3:05 · Very good in 9:40 · 14:20 in all", or null if the times aren't known. */
+    fun timeLine(r: GameRecord): String? {
+        val active = r.activeMs ?: return null
+        val goals = r.goalNames.indices.mapNotNull { i -> r.goalMs.getOrNull(i)?.let { "${r.goalNames[i]} in ${formatTime(it)}" } }
+        return (goals + "${formatTime(active)} in all").joinToString(" · ")
     }
 }

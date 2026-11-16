@@ -44,6 +44,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import net.cactii.target.game.Stats
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -165,6 +167,19 @@ fun TimerBar(game: GameState, modifier: Modifier = Modifier) {
             modifier = Modifier.semantics { contentDescription = "$seconds seconds left" },
         )
     }
+}
+
+/** The game's active time counting up, shown quietly where a timed game's countdown goes. */
+@Composable
+fun ElapsedClock(elapsed: State<Long>, modifier: Modifier = Modifier) {
+    val ms = elapsed.value
+    Text(
+        Stats.formatTime(ms),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = modifier.fillMaxWidth().semantics { contentDescription = "Time played ${Stats.formatTime(ms)}" },
+    )
 }
 
 /**

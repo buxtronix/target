@@ -50,6 +50,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +68,8 @@ import net.cactii.target.GameUiState
 import net.cactii.target.data.Settings
 import net.cactii.target.game.DailyId
 import net.cactii.target.game.DailyPuzzles
+import net.cactii.target.game.GameRecord
+import net.cactii.target.game.Stats
 import net.cactii.target.game.GameState
 import net.cactii.target.game.Puzzle
 import net.cactii.target.game.PuzzleDates
@@ -76,6 +79,10 @@ import net.cactii.target.game.SmhPuzzle
 fun puzzleSubtitle(puzzle: Puzzle): String? =
     DailyId.parse(puzzle.source)?.title
         ?: puzzle.date?.let { "${SmhPuzzle.SOURCE_NAME} · ${PuzzleDates.label(it)}" }
+
+/** A daily puzzle's result to share, with its time if the player chose that. */
+fun shareTextFor(game: GameState, record: GameRecord?, settings: Settings): String? =
+    DailyPuzzles.shareText(game, record?.takeIf { settings.shareTime }?.let(Stats::shareTime))
 
 /** Opens the share sheet with a daily puzzle's result. */
 fun shareResult(context: Context, text: String) {
@@ -95,6 +102,8 @@ class GameActions(
     val lobby: () -> Unit,
     /** Locks or unlocks the current random game, so it's kept until deleted. */
     val keep: (Boolean) -> Unit,
+    /** The game's active time; read only where it's shown, as it changes often. */
+    val elapsed: State<Long>,
     val options: () -> Unit,
     val help: () -> Unit,
     val define: (String) -> Unit,
@@ -196,7 +205,7 @@ private fun GameScreenContent(state: GameUiState, settings: Settings, onMessageS
                                 if (game?.puzzle?.date != null || DailyId.parse(game?.puzzle?.source) != null) {
                                     DropdownMenuItem({ Text("Restart puzzle") }, { menuOpen = false; confirmRestart = true })
                                 }
-                                game?.let(DailyPuzzles::shareText)?.let { text ->
+                                game?.let { shareTextFor(it, state.record, settings) }?.let { text ->
                                     DropdownMenuItem({ Text("Share result") }, { menuOpen = false; shareResult(context, text) })
                                 }
                                 DropdownMenuItem({ Text("Options") }, { menuOpen = false; actions.options() })

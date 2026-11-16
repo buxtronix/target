@@ -105,6 +105,8 @@ import net.cactii.target.GameUiState
 import net.cactii.target.data.Settings
 import net.cactii.target.game.DailyPuzzles
 import net.cactii.target.game.GameState
+import net.cactii.target.game.Stats
+import net.cactii.target.game.GameRecord
 import net.cactii.target.game.MIN_WORD_LENGTH
 import net.cactii.target.game.Target
 
@@ -256,8 +258,14 @@ fun PlayLayout(
             m.tourTarget(TourStep.WORD_LINE),
         )
     }
+    // The countdown on a timed game, or the elapsed clock if the player asked for it.
+    val showClock = !game.finished && (game.timed || settings.showElapsed)
     val timer: @Composable (Modifier) -> Unit = { m ->
-        if (game.timed && !game.finished) TimerBar(game, m.tourTarget(TourStep.TIMER)) else Spacer(m.height(0.dp))
+        when {
+            game.timed && !game.finished -> TimerBar(game, m.tourTarget(TourStep.TIMER))
+            settings.showElapsed && !game.finished -> ElapsedClock(actions.elapsed, m)
+            else -> Spacer(m.height(0.dp))
+        }
     }
     val grid: @Composable (Modifier) -> Unit = { m ->
         LetterGrid(
@@ -315,7 +323,7 @@ fun PlayLayout(
                 // fill whatever height is left above, and the words-by-length row
                 // shows when there's room for it.
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val below = 76.dp + 8.dp + (if (game.timed && !game.finished) 44.dp else 0.dp) + 16.dp + 72.dp
+                    val below = 76.dp + 8.dp + (if (showClock) 44.dp else 0.dp) + 16.dp + 72.dp
                     val minWords = 48.dp
                     val gridSize = minOf(maxWidth * 0.75f, maxHeight - below - minWords - 12.dp).coerceAtLeast(120.dp)
                     val spare = maxHeight - below - gridSize - 12.dp
@@ -333,7 +341,7 @@ fun PlayLayout(
                         Spacer(Modifier.height(8.dp))
                         wordLine(Modifier.fillMaxWidth())
                         Spacer(Modifier.height(8.dp))
-                        if (game.timed && !game.finished) {
+                        if (showClock) {
                             timer(Modifier.fillMaxWidth())
                             Spacer(Modifier.height(12.dp))
                         }
@@ -350,7 +358,7 @@ fun PlayLayout(
     }
 
     if (showWords) {
-        WordsSheet(game, settings.showIncorrectWords, onDismiss = { showWords = false }, onWordClick = {
+        WordsSheet(game, state.record, settings, onDismiss = { showWords = false }, onWordClick = {
             showWords = false
             onLookUp(it)
         })
@@ -729,10 +737,26 @@ private fun LengthBars(counts: List<Triple<Int, Int, Int>>, modifier: Modifier) 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WordsSheet(game: GameState, showIncorrect: Boolean, onDismiss: () -> Unit, onWordClick: (String) -> Unit) {
+private fun WordsSheet(
+    game: GameState,
+    record: GameRecord?,
+    settings: Settings,
+    onDismiss: () -> Unit,
+    onWordClick: (String) -> Unit,
+) {
+    val showIncorrect = settings.showIncorrectWords
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
-        val share = if (game.finished) DailyPuzzles.shareText(game) else null
+        // Once finished: how long each goal took, e.g. "Good in 3:05 · 14:20 in all".
+        record?.takeIf { game.finished }?.let(Stats::timeLine)?.let { line ->
+            Text(
+                line,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
+            )
+        }
+        val share = if (game.finished) shareTextFor(game, record, settings) else null
         if (share != null) {
             val context = LocalContext.current
             OutlinedButton(

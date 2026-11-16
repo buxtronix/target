@@ -125,10 +125,13 @@ object DailyPuzzles {
      * A line to share a result, e.g. "Target Daily #72: 25/34 ★ Very good · 2 bonus",
      * or null if [state] isn't a daily puzzle.
      */
-    fun shareText(state: GameState): String? {
+    fun shareText(state: GameState, timeMs: Long? = null): String? {
         val id = DailyId.parse(state.puzzle.source) ?: return null
         val score = "${state.correctCount}/${state.puzzle.answers.size}"
-        val rating = state.rating?.let { " ★ ${it.label}" } ?: ""
+        // [timeMs] is the time to the goal reached ("Very good in 9:40"), or the whole time if none was.
+        val time = timeMs?.let(Stats::formatTime)
+        val rating = state.rating?.let { " ★ ${it.label}" + (time?.let { t -> " in $t" } ?: "") }
+            ?: time?.let { " · $it" } ?: ""
         val nine = if (state.puzzle.word in state.playerWords) " · found the nine-letter word" else ""
         val bonus = state.bonusFound.size.takeIf { it > 0 }?.let { " · $it bonus" } ?: ""
         return "Target Daily #${id.number}: $score$rating$nine$bonus"

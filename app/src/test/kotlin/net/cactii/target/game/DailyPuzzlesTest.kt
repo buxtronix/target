@@ -166,5 +166,8 @@ class DailyPuzzlesTest {
         val bonus = GameState(puzzle.copy(bonusWords = setOf("RARE", "ODD")), playerWords = listOf("ONE", "RARE", "ODD"))
         assertEquals("Target Daily #72: 1/4 · 2 bonus", DailyPuzzles.shareText(bonus))
         assertNull(DailyPuzzles.shareText(GameState(puzzle.copy(source = null))))
+        // With the time, when the player chose to share it.
+        assertEquals("Target Daily #72: 3/4 ★ Very good in 9:40", DailyPuzzles.shareText(state, 580_000))
+        assertEquals("Target Daily #72: 1/4 · 1:05 · 2 bonus", DailyPuzzles.shareText(bonus, 65_000))
     }
 }
