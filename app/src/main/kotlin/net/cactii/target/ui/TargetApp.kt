@@ -30,10 +30,7 @@ private object Routes {
     const val GAME = "game"
     /** The home screen, titled "Target". */
     const val LOBBY = "lobby"
-    const val SMH = "smh"
-    const val DAILY = "daily"
     const val OPTIONS = "options"
-    const val STATS = "stats"
     const val DEFINE = "define/{word}"
     fun define(word: String) = "define/$word"
 }
@@ -157,41 +154,16 @@ fun TargetApp(vm: GameViewModel) {
                 onTimed = vm.settings::setTimedGame,
                 onStart = { d, timed -> vm.newGame(d, timed); nav.toGame() },
                 onPlayDaily = { id -> vm.playTargetDaily(id); nav.toGame() },
-                onOpenDaily = { nav.navigate(Routes.DAILY) },
+                onRestartDaily = { id -> vm.restartTargetDaily(id); nav.toGame() },
                 onPlaySmh = { date -> vm.playDaily(date); nav.toGame() },
-                onOpenSmh = { nav.navigate(Routes.SMH) },
+                onRestartSmh = { date -> vm.restartDaily(date); nav.toGame() },
                 onOpenKept = { key -> vm.openKept(key); nav.toGame() },
                 onLock = vm::setLocked,
                 onDelete = vm::deleteKept,
                 onUndoDelete = vm::undoDelete,
+                loadStats = vm::statsSummary,
                 onOptions = { nav.navigate(Routes.OPTIONS) },
                 onHelp = { showHelp = true },
-                onStats = { nav.navigate(Routes.STATS) },
-            )
-        }
-        composable(Routes.STATS) {
-            StatsScreen(load = vm::statsSummary, onBack = { nav.back() })
-        }
-        composable(Routes.SMH) {
-            val daily by vm.daily.collectAsStateWithLifecycle()
-            SmhScreen(
-                daily = daily,
-                currentDate = state.game?.puzzle?.date,
-                onRefreshDaily = vm::refreshDaily,
-                onPlay = { date -> vm.playDaily(date); nav.toGame() },
-                onRestart = { date -> vm.restartDaily(date); nav.toGame() },
-                onBack = { nav.back() },
-            )
-        }
-        composable(Routes.DAILY) {
-            val days by vm.targetDaily.collectAsStateWithLifecycle()
-            TargetDailyScreen(
-                days = days,
-                currentSource = state.game?.puzzle?.source,
-                onRefresh = vm::refreshTargetDaily,
-                onPlay = { id -> vm.playTargetDaily(id); nav.toGame() },
-                onRestart = { id -> vm.restartTargetDaily(id); nav.toGame() },
-                onBack = { nav.back() },
             )
         }
         composable(Routes.OPTIONS) {

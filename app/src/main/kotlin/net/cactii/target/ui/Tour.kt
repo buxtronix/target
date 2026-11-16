@@ -96,7 +96,7 @@ enum class TourStep(
     TIMER("The clock", "Each word you find adds time. The game ends when the time runs out."),
     FINISH("Finish", "Tap the flag when you are done. You'll see the words you missed."),
     MENU("Menu", "Options and help are here. For a random puzzle, you can also keep the game until you delete it."),
-    LOBBY("Home screen", "Go here to start another puzzle or carry on with one you've started."),
+    LOBBY("Home screen", "Go here to start another puzzle, go back to an earlier one, or see your stats."),
     ;
 
     /** The stop whose registered target this one highlights. */

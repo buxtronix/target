@@ -286,9 +286,9 @@ fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit
                             "It uses the paper's own word list and goals."
                     }
                     HelpSection("Your games") {
-                        "The home screen keeps your unfinished games: the past week's daily and SMH puzzles, " +
-                            "and your 5 most recently played random puzzles. Lock a random game to keep it " +
-                            "until you delete it, finished or not."
+                        "The home screen's Your games tab has the past week's daily and SMH puzzles, " +
+                            "and your 5 most recently played unfinished random puzzles. Lock a random game " +
+                            "to keep it until you delete it, finished or not. The Stats tab has your stats."
                     }
                     HelpSection("Privacy") {
                         "This app doesn't collect or send any personal data. It downloads SMH puzzles from " +
