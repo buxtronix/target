@@ -305,8 +305,9 @@ fun LobbyScreen(
         when (tab) {
             LobbyTab.PLAY -> CenteredColumn(padding) {
                 current?.let { game -> ContinueCard(game, currentLocked, onContinue) }
-                SectionHeading("New game")
-                // Today's daily and the latest newspaper puzzle, one row each.
+                // Today's daily and the latest newspaper puzzle, one row each; either may
+                // be under way, so this isn't "new". The Random card is titled itself.
+                SectionHeading("Today's puzzles")
                 Card(colors = cardColors(), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(vertical = 4.dp)) {
                         val today = dailyDays.firstOrNull()
