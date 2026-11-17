@@ -175,7 +175,7 @@ private fun CenteredColumn(padding: PaddingValues, content: @Composable () -> Un
 
 /** e.g. "12 of 33 found", or "Finished · Good · 22 of 33". */
 fun progressText(game: GameState?): String = when {
-    game == null -> "Not started"
+    game == null || !game.started -> "Not started"
     game.finished -> listOfNotNull("Finished", game.rating?.label, "${game.correctCount} of ${game.puzzle.answers.size}")
         .joinToString(" · ")
     else -> "${game.correctCount} of ${game.puzzle.answers.size} found"
@@ -194,8 +194,9 @@ fun gameName(game: GameState): String =
  */
 private fun actionLabel(game: GameState?, current: Boolean = false) = when {
     game?.finished == true -> "Review"
+    // Opened but no word entered yet: still just Play, even if it's the game on screen.
+    game == null || !game.started -> "Play"
     current -> "Playing"
-    game == null -> "Play"
     else -> "Resume"
 }
 
@@ -360,7 +361,7 @@ fun LobbyScreen(
                             TargetDailyRow(
                                 day, today = i == 0, button = false,
                                 current = currentIsDay && day.id.source == current?.puzzle?.source,
-                                onRestart = day.game?.let { g -> { restart = g to { onRestartDaily(day.id) } } },
+                                onRestart = day.game?.takeIf { it.started }?.let { g -> { restart = g to { onRestartDaily(day.id) } } },
                             ) { onPlayDaily(day.id) }
                         }
                     }
@@ -373,7 +374,7 @@ fun LobbyScreen(
                             DailyRow(
                                 day, latest = i == 0, button = false,
                                 current = currentIsDay && day.date == current?.puzzle?.date,
-                                onRestart = day.game?.let { g -> { restart = g to { onRestartSmh(day.date) } } },
+                                onRestart = day.game?.takeIf { it.started }?.let { g -> { restart = g to { onRestartSmh(day.date) } } },
                             ) { onPlaySmh(day.date) }
                         }
                     }

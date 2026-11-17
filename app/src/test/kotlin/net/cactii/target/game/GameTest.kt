@@ -155,4 +155,11 @@ class GameTest {
             GameState(puzzle, playerWords = listOf("WESTNORTH", "THROWNEST", "NORTHWEST", "NORTH")).nineLetterFound,
         )
     }
+
+    @Test fun aGameIsStartedOnceAWordIsEntered() {
+        val puzzle = Puzzle("NORTHWEST", "TSEWHONRT", listOf("NORTH", "THORN"))
+        assertFalse(GameState(puzzle).started)
+        assertTrue(GameState(puzzle, playerWords = listOf("HTRO")).started)
+        assertTrue(GameState(puzzle, finished = true).started)
+    }
 }

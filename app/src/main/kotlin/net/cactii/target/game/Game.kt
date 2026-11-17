@@ -80,6 +80,9 @@ data class GameState(
 ) {
     fun isCorrect(word: String) = word in puzzle.answers
 
+    /** At least one word has been entered. A game opened but not played isn't counted as started. */
+    val started: Boolean get() = playerWords.isNotEmpty() || finished
+
     /** A rarer word: accepted, but not counted. */
     fun isBonus(word: String) = word in puzzle.bonusWords && word !in puzzle.answers
 

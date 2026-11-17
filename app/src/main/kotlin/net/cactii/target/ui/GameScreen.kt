@@ -202,7 +202,8 @@ private fun GameScreenContent(state: GameUiState, settings: Settings, onMessageS
                                         },
                                     )
                                 }
-                                if (game?.puzzle?.date != null || DailyId.parse(game?.puzzle?.source) != null) {
+                                // Nothing to restart until a word has been entered.
+                                if (game?.started == true && (game.puzzle.date != null || DailyId.parse(game.puzzle.source) != null)) {
                                     DropdownMenuItem({ Text("Restart puzzle") }, { menuOpen = false; confirmRestart = true })
                                 }
                                 game?.let { shareTextFor(it, state.record, settings) }?.let { text ->
