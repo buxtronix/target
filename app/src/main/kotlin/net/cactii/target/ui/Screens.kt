@@ -431,12 +431,19 @@ private fun playedText(at: Long): String {
 }
 
 /**
- * The game to go back to. An unfinished game stands out (tinted, with a solid
- * button); a finished one is plain, as there's nothing to carry on with.
+ * The game to go back to. A game under way stands out (tinted, with a solid
+ * button); a finished one ("Last game") or one opened but not started ("Last
+ * opened") is plain, as there's nothing to carry on with.
  */
 @Composable
 private fun ContinueCard(game: GameState, locked: Boolean, onContinue: () -> Unit) {
-    val highlight = !game.finished
+    // Only a game under way (a word entered, not finished) is highlighted to continue.
+    val highlight = game.started && !game.finished
+    val (title, action) = when {
+        highlight -> "Continue playing" to "Continue"
+        game.finished -> "Last game" to "Review"
+        else -> "Last opened" to "Play"
+    }
     val colors = if (highlight) {
         CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -447,7 +454,7 @@ private fun ContinueCard(game: GameState, locked: Boolean, onContinue: () -> Uni
     Card(colors = colors) {
         Column(Modifier.padding(vertical = 8.dp)) {
             Text(
-                if (highlight) "Continue playing" else "Last game",
+                title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = if (highlight) FontWeight.Bold else null,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
@@ -458,9 +465,9 @@ private fun ContinueCard(game: GameState, locked: Boolean, onContinue: () -> Uni
                 supportingContent = { Text(progressText(game)) },
                 trailingContent = {
                     if (highlight) {
-                        Button(onClick = onContinue) { Text("Continue") }
+                        Button(onClick = onContinue) { Text(action) }
                     } else {
-                        FilledTonalButton(onClick = onContinue) { Text("Review") }
+                        FilledTonalButton(onClick = onContinue) { Text(action) }
                     }
                 },
                 colors = ListItemDefaults.colors(
@@ -469,13 +476,13 @@ private fun ContinueCard(game: GameState, locked: Boolean, onContinue: () -> Uni
                     leadingIconColor = text,
                     supportingColor = text.copy(alpha = 0.8f),
                 ),
-                modifier = Modifier.clickable(onClickLabel = "Continue ${gameName(game)}", onClick = onContinue),
+                modifier = Modifier.clickable(onClickLabel = "$action ${gameName(game)}", onClick = onContinue),
             )
         }
     }
 }
 
-/** A heading over a group of lobby cards, e.g. "New game". */
+/** A heading over a group of lobby cards, e.g. "Today's puzzles". */
 @Composable
 private fun SectionHeading(text: String) {
     Text(
