@@ -101,7 +101,6 @@ data class Records(
     val wordsFound: Int,
     val nineLetterWords: Int,
     val bonusWords: Int,
-    val longest: String?,
 )
 
 data class StatsSummary(
@@ -318,8 +317,6 @@ object Stats {
                 wordsFound = records.sumOf { it.found },
                 nineLetterWords = records.count { it.nineLetter },
                 bonusWords = records.sumOf { it.bonus },
-                longest = records.map { it.longest }.filter { it.isNotEmpty() }
-                    .maxWithOrNull(compareBy<String> { it.length }.thenByDescending { it }),
             ),
             since = dates.minOrNull(),
         )

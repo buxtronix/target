@@ -132,7 +132,6 @@ class StatsTest {
 
         assertEquals(2 + 5 + 10 + 11 + 5 + 8 + 40, s.records.wordsFound)
         assertEquals(2, s.records.nineLetterWords)
-        assertEquals("NORTHWEST", s.records.longest)
         assertEquals("2026-11-09", s.since)
     }
 

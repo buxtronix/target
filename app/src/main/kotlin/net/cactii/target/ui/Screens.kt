@@ -675,7 +675,6 @@ private fun StatsContent(s: StatsSummary?) {
             StatLine("Words found", s.records.wordsFound.toString())
             StatLine("Nine-letter words found", s.records.nineLetterWords.toString())
             StatLine("Bonus words found", s.records.bonusWords.toString())
-            StatLine("Longest word", s.records.longest ?: "–")
         }
     }
     Text(
