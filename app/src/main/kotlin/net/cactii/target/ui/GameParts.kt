@@ -188,7 +188,14 @@ fun ElapsedClock(elapsed: State<Long>, modifier: Modifier = Modifier) {
  * without the green it would otherwise look like any other word.
  */
 @Composable
-fun NineLetterChip(word: String, modifier: Modifier = Modifier, found: Boolean = true, onClick: (() -> Unit)? = null) {
+fun NineLetterChip(
+    word: String,
+    modifier: Modifier = Modifier,
+    found: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    /** The "nine-letter word" label on a missed one; lists of games leave it off for room. */
+    label: Boolean = true,
+) {
     val colors = LocalGameColors.current
     val shape = RoundedCornerShape(8.dp)
     Row(
@@ -215,7 +222,7 @@ fun NineLetterChip(word: String, modifier: Modifier = Modifier, found: Boolean =
             color = if (found) colors.good else MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
         )
-        if (!found) {
+        if (!found && label) {
             Text(
                 "nine-letter word",
                 style = MaterialTheme.typography.labelSmall,

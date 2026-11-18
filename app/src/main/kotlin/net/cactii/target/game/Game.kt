@@ -89,6 +89,11 @@ data class GameState(
     /** The nine-letter answers the player found (some puzzles have more than one). */
     val nineLetterFound: List<String> get() = playerWords.filter { it.length == 9 && isCorrect(it) }
 
+    /** The nine-letter answers not found: the puzzle's word first, then any others. */
+    val nineLetterMissed: List<String>
+        get() = (listOf(puzzle.word) + puzzle.validWords.filter { it.length == 9 }).distinct()
+            .filter { it !in playerWords }
+
     /** Counted answers found; bonus words aren't included. */
     val correctCount: Int get() = playerWords.count(::isCorrect)
 

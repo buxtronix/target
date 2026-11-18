@@ -162,4 +162,10 @@ class GameTest {
         assertTrue(GameState(puzzle, playerWords = listOf("HTRO")).started)
         assertTrue(GameState(puzzle, finished = true).started)
     }
+
+    @Test fun nineLetterWordsMissed() {
+        val puzzle = Puzzle("NORTHWEST", "TSEWHONRT", listOf("NORTH", "THORN", "WORTHTENS"))
+        assertEquals(listOf("NORTHWEST", "WORTHTENS"), GameState(puzzle).nineLetterMissed)
+        assertEquals(listOf("WORTHTENS"), GameState(puzzle, playerWords = listOf("NORTHWEST")).nineLetterMissed)
+    }
 }

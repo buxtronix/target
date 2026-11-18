@@ -570,6 +570,8 @@ private fun Progress(game: GameState?) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(progressText(game))
         game?.nineLetterFound?.forEach { word -> NineLetterChip(word) }
+        // Once finished, the missed ones were revealed, so show them too, outlined rather than green.
+        if (game?.finished == true) game.nineLetterMissed.forEach { word -> NineLetterChip(word, found = false, label = false) }
     }
 }
 
