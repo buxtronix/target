@@ -51,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -116,6 +117,12 @@ private const val HOLD_MS = 500
 private const val FLY_MS = 600
 /** From submitting a correct word to it landing in its goal. */
 private const val LAND_MS = POP_MS + HOLD_MS + FLY_MS
+
+/** A found word's marker flies to its length bar a little faster than the word flies to its goal. */
+private const val MARK_MS = 450
+
+/** The length bar fills as the marker lands. */
+private const val MARK_LAND_MS = POP_MS + HOLD_MS + MARK_MS
 /** A word flying into a goal ring or bonus badge, from the submission [id]. */
 private data class Flight(val word: String, val goal: Int, val id: Long)
 
@@ -142,6 +149,8 @@ private class Haptics(private val feedback: HapticFeedback, private val enabled:
 /** Screen positions of things the overlay animates between, relative to the play area. */
 private class Anchors {
     val gauges = mutableStateMapOf<Int, Offset>()
+    /** Each word-length bar's centre, by word length, while the bars are on show. */
+    val lengths = mutableStateMapOf<Int, Offset>()
     var word by mutableStateOf(Offset.Zero)
     var origin by mutableStateOf(Offset.Zero)
 }
@@ -185,6 +194,13 @@ fun PlayLayout(
     LaunchedEffect(game.correctCount) {
         if (game.correctCount > shownCount) delay(LAND_MS.toLong())
         shownCount = game.correctCount
+    }
+    // Likewise the word-length bars, while a found word's marker flies into one.
+    var shownLengths by remember(game.puzzle) { mutableStateOf(foundByLength(game)) }
+    LaunchedEffect(game.correctCount) {
+        val now = foundByLength(game)
+        if (now.values.sum() > shownLengths.values.sum()) delay(MARK_LAND_MS.toLong())
+        shownLengths = now
     }
     // Likewise the bonus badges, while a bonus word flies into one.
     var shownBonus by remember(game.puzzle) { mutableStateOf(game.bonusPerGoal) }
@@ -239,7 +255,7 @@ fun PlayLayout(
     val words: @Composable (Modifier) -> Unit = { m ->
         WordArea(game, settings.showIncorrectWords, onClick = { showWords = true }, modifier = m.tourTarget(TourStep.WORDS))
     }
-    val lengths: @Composable (Modifier) -> Unit = { m -> LengthHints(game, m.tourTarget(TourStep.LENGTHS)) }
+    val lengths: @Composable (Modifier) -> Unit = { m -> LengthHints(game, shownLengths, anchors, m.tourTarget(TourStep.LENGTHS)) }
     val wordLine: @Composable (Modifier) -> Unit = { m ->
         // A quiet hint as soon as the letters spell a word already in the list.
         val word = state.currentWord
@@ -686,21 +702,26 @@ private fun MoreChip(more: Int) {
 
 /** For each word length: the length above a thin bar that fills as its words are found. */
 @Composable
-private fun LengthHints(game: GameState, modifier: Modifier) {
+private fun LengthHints(game: GameState, found: Map<Int, Int>, anchors: Anchors, modifier: Modifier) {
     val totals = remember(game.puzzle) { game.puzzle.answers.groupingBy { it.length }.eachCount().toSortedMap() }
-    val found = game.playerWords.filter(game::isCorrect).groupingBy { it.length }.eachCount()
     val counts = totals.map { (length, total) -> Triple(length, found[length] ?: 0, total) }
-    LengthBars(counts, modifier)
+    LengthBars(counts, anchors, modifier)
 }
+
+/** Counted words found, by length. */
+private fun foundByLength(game: GameState): Map<Int, Int> =
+    game.playerWords.filter(game::isCorrect).groupingBy { it.length }.eachCount()
 
 private fun lengthDescription(length: Int, found: Int, total: Int) =
     "$length-letter words: ${total - found} left, $found of $total found"
 
 /** The length above a thin bar that fills as its words are found. */
 @Composable
-private fun LengthBars(counts: List<Triple<Int, Int, Int>>, modifier: Modifier) {
+private fun LengthBars(counts: List<Triple<Int, Int, Int>>, anchors: Anchors, modifier: Modifier) {
     val colors = LocalGameColors.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    // Hidden bars have nowhere for a marker to land.
+    DisposableEffect(Unit) { onDispose { anchors.lengths.clear() } }
     Row(
         modifier.height(LENGTH_ROW_HEIGHT),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -709,6 +730,16 @@ private fun LengthBars(counts: List<Triple<Int, Int, Int>>, modifier: Modifier) 
         counts.forEach { (length, found, total) ->
             val done = found >= total
             val fraction by animateFloatAsState((found.toFloat() / total).coerceIn(0f, 1f), label = "length")
+            // A brief swell as a found word's marker lands.
+            val pulse = remember { Animatable(1f) }
+            var lastFound by remember { mutableIntStateOf(found) }
+            LaunchedEffect(found) {
+                if (found > lastFound) {
+                    pulse.snapTo(1f)
+                    pulse.animateTo(1f, keyframes { durationMillis = 360; 2.2f at 120 })
+                }
+                lastFound = found
+            }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -723,7 +754,10 @@ private fun LengthBars(counts: List<Triple<Int, Int, Int>>, modifier: Modifier) 
                     color = if (done) colors.good else muted,
                 )
                 Box(
-                    Modifier.width(40.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(colors.gaugeTrack),
+                    Modifier.width(40.dp).height(4.dp)
+                        .onGloballyPositioned { anchors.lengths[length] = it.boundsInRoot().center }
+                        .graphicsLayer { scaleY = pulse.value; scaleX = 1f + (pulse.value - 1f) * 0.08f }
+                        .clip(RoundedCornerShape(2.dp)).background(colors.gaugeTrack),
                 ) {
                     Box(
                         Modifier.fillMaxHeight().fillMaxWidth(fraction)
@@ -956,6 +990,45 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                 }
             }
         }
+        // As the word sets off for its goal, a small marker drops into the bar
+        // for its length (when the bars are on show).
+        val markFlight = remember { Animatable(0f) }
+        var marking by remember { mutableStateOf<Flight?>(null) }
+        LaunchedEffect(flash?.id) {
+            val f = flash ?: return@LaunchedEffect
+            if (f.kind == Flash.Kind.GOOD && f.word.isNotEmpty()) {
+                try {
+                    delay((POP_MS + HOLD_MS).toLong())
+                    if (anchors.lengths[f.word.length] == null) return@LaunchedEffect
+                    markFlight.snapTo(0f)
+                    marking = Flight(f.word, f.word.length, f.id)
+                    markFlight.animateTo(1f, tween(MARK_MS, easing = FastOutSlowInEasing))
+                } finally {
+                    if (marking?.id == f.id) marking = null
+                }
+            }
+        }
+        marking?.let { m ->
+            val start = anchors.word - anchors.origin
+            val end = (anchors.lengths[m.goal] ?: anchors.word) - anchors.origin
+            val p = markFlight.value
+            val pos = Offset(
+                start.x + (end.x - start.x) * p,
+                start.y + (end.y - start.y) * p - sin(p * Math.PI).toFloat() * with(density) { 24.dp.toPx() },
+            )
+            val markColor = LocalGameColors.current.good
+            Box(
+                Modifier
+                    .size(10.dp)
+                    .graphicsLayer {
+                        translationX = pos.x - size.width / 2
+                        translationY = pos.y - size.height / 2
+                        alpha = if (p < 0.85f) 1f else (1f - (p - 0.85f) / 0.15f)
+                    }
+                    .background(markColor, CircleShape),
+            )
+        }
+
         // A bonus word shows in its banner, then flies into the bonus badge of
         // the goal being worked towards.
         val bonusFlight = remember { Animatable(0f) }
