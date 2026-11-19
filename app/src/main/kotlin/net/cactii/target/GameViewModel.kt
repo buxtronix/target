@@ -224,8 +224,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Adds the streaks a word extends to its [flash]: only for a daily or
-     * newspaper puzzle played on its own day, first attempt. Also says when
-     * the day's first word earns a shield.
+     * newspaper puzzle played on its own day, first attempt.
      */
     private fun withStreaks(flash: Flash, before: GameState, after: GameState, reached: Target?, nine: Boolean): Flash {
         val kind = Stats.kind(after.puzzle)
@@ -238,15 +237,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val firstWord = before.correctCount == 0 && before.bonusFound.isEmpty()
         val played = if (firstWord) extended(summary.levels.first()) else 0
         val goal = reached?.let { t -> extended(summary.levels.getOrNull(after.puzzle.targets.indexOf(t) + 1)) } ?: 0
-        if (firstWord && !summary.playedToday && (summary.run + 1) % Streaks.SHIELD_DAYS == 0 && summary.shields < Streaks.MAX_SHIELDS) {
-            _state.update { it.copy(message = "Streak shield earned: a day you miss won't end your streaks.") }
-        }
         return flash.copy(goalStreak = goal, nineStreak = if (nine) extended(summary.nine) else 0, playedStreak = played)
     }
 
     /**
      * Works out the streaks again from the records. From the lobby
-     * ([announce]), also says once if a shield covered a missed day.
+     * ([announce]), also says once when a shield was earned today or covered
+     * a missed day; not during play, where a snackbar would cover the buttons.
      */
     fun refreshStreaks(announce: Boolean = false) {
         viewModelScope.launch {
@@ -261,13 +258,20 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             _streaks.value = result
             if (!announce) return@launch
             for ((kind, summary) in result) {
+                val name = if (kind == GameKind.DAILY) "Daily" else "SMH"
+                // Earned today: today's play completed another run of days.
+                val earned = summary.playedToday && summary.run > 0 && summary.run % Streaks.SHIELD_DAYS == 0 && summary.shields > 0
+                val earnedNote = "${kind.prefix}:earned:$today"
+                if (earned && earnedNote !in settings.shieldNotices) {
+                    settings.shieldNotices = settings.shieldNotices + earnedNote
+                    _state.update { it.copy(message = "You earned a $name streak shield: a day you miss won't end your streaks.") }
+                }
                 val day = summary.lastShielded ?: continue
                 // Only lately, and only once.
                 if (day < PuzzleDates.addDays(today, -2)) continue
                 val note = "${kind.prefix}:$day"
                 if (note in settings.shieldNotices) continue
                 settings.shieldNotices = settings.shieldNotices + note
-                val name = if (kind == GameKind.DAILY) "Daily" else "SMH"
                 _state.update { it.copy(message = "A shield kept your ${summary.levels.first().current}-day $name streak going.") }
             }
         }

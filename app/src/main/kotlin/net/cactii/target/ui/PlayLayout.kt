@@ -1153,8 +1153,9 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                 milestone -> "$streak-day streak!"
                 else -> plain
             }
+            // A milestone banner already says the streak; its second line names the goal, if any.
             val sub = when {
-                milestone && plain.isNotEmpty() -> plain
+                milestone -> plain.ifEmpty { null }
                 streak >= 2 -> "$streak days running"
                 else -> null
             }
