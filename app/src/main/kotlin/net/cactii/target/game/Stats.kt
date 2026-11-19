@@ -48,6 +48,8 @@ data class GameRecord(
     val goalMs: List<Long?> = emptyList(),
     /** Active time when the nine-letter word was found. */
     val nineMs: Long? = null,
+    /** When the nine-letter word was found ("" if not, or unknown). */
+    val nineDate: String = "",
 ) {
     /** Any word found, counted or bonus. A record can exist before then, to keep its time. */
     val hasWords: Boolean get() = found > 0 || bonus > 0
@@ -60,6 +62,9 @@ data class GameRecord(
 
     /** Goal [index] (0 = the first) was reached on the puzzle's own day. */
     fun goalOnDay(index: Int): Boolean = puzzleDate != null && goalDates.getOrNull(index) == puzzleDate
+
+    /** The nine-letter word was found on the puzzle's own day. */
+    val nineOnDay: Boolean get() = puzzleDate != null && nineDate == puzzleDate
 }
 
 /** Stats for the daily or newspaper puzzles. */
@@ -191,6 +196,9 @@ object Stats {
             goalMs = (if (previous != null && previous.goalMs.size > goalTimes.size) previous.goalMs else goalTimes)
                 .takeUnless { times -> times.all { it == null } }.orEmpty(),
             nineMs = previous?.nineMs ?: if (nine && previous?.nineLetter != true) now else null,
+            // Only known if found since dates were kept; a record that already had it stays unknown.
+            nineDate = previous?.nineDate?.takeIf { it.isNotEmpty() || previous.nineLetter }
+                ?: if (nine) today else "",
         )
         if (previous != null && next.copy(lastPlayed = previous.lastPlayed) == previous) return previous
         return next.copy(lastPlayed = today)
@@ -203,7 +211,7 @@ object Stats {
     fun seed(game: GameState, modified: String): GameRecord? {
         val record = record(null, game, modified) ?: return null
         val known = record.puzzleDate == null || record.puzzleDate == modified
-        return if (known) record else record.copy(firstPlayed = "", goalDates = record.goalDates.map { "" })
+        return if (known) record else record.copy(firstPlayed = "", goalDates = record.goalDates.map { "" }, nineDate = "")
     }
 
     /** Marks a game as restarted: its first attempt is all that counts. */
@@ -238,6 +246,7 @@ object Stats {
                 "firstms" to r.firstWordMs?.toString().orEmpty(),
                 "goalms" to r.goalMs.joinToString("|") { it?.toString().orEmpty() },
                 "ninems" to r.nineMs?.toString().orEmpty(),
+                "ninedate" to clean(r.nineDate),
             )
             append(fields.joinToString("\t") { (k, v) -> "$k=$v" }).append('\n')
         }
@@ -278,6 +287,7 @@ object Stats {
                     firstWordMs = f["firstms"]?.toLongOrNull(),
                     goalMs = f["goalms"].orEmpty().let { v -> if (v.isEmpty()) emptyList() else v.split('|').map { it.toLongOrNull() } },
                     nineMs = f["ninems"]?.toLongOrNull(),
+                    nineDate = f["ninedate"].orEmpty(),
                 )
             }.getOrNull()
         }

@@ -116,6 +116,13 @@ object PuzzleDates {
         }
     }
 
+    /** The date [days] after [date] (before, if negative), counted as calendar days. */
+    fun addDays(date: String, days: Int): String {
+        val c = Calendar.getInstance(UTC).apply { time = parser().parse(date)!! }
+        c.add(Calendar.DAY_OF_MONTH, days)
+        return format(c.timeInMillis, UTC)
+    }
+
     /** e.g. "Sunday 8 November". */
     fun label(date: String, locale: Locale = Locale.getDefault()): String =
         SimpleDateFormat("EEEE d MMMM", locale).apply { timeZone = UTC }.format(parser().parse(date)!!)
