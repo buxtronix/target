@@ -115,6 +115,8 @@ data class StatsSummary(
     val records: Records,
     /** The earliest date recorded, or null with nothing recorded. */
     val since: String?,
+    val dailyStreaks: StreakSummary? = null,
+    val smhStreaks: StreakSummary? = null,
 )
 
 object Stats {

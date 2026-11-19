@@ -107,6 +107,7 @@ import net.cactii.target.data.Settings
 import net.cactii.target.game.DailyPuzzles
 import net.cactii.target.game.GameState
 import net.cactii.target.game.Stats
+import net.cactii.target.game.Streaks
 import net.cactii.target.game.GameRecord
 import net.cactii.target.game.MIN_WORD_LENGTH
 import net.cactii.target.game.Target
@@ -1106,6 +1107,8 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
         var bannerKind by remember { mutableStateOf(Flash.Kind.GOOD) }
         // Keeps the text while the banner fades out.
         var bannerText by remember { mutableStateOf("") }
+        // A second line: a streak this word extended, e.g. "4 days running".
+        var bannerSub by remember { mutableStateOf<String?>(null) }
         var burst by remember { mutableStateOf<Burst?>(null) }
         // Each celebration plays out in full, even if another word is submitted
         // meanwhile; cut short, it would leave its banner on screen.
@@ -1114,6 +1117,7 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
             if (f.timeUp) {
                 bannerKind = Flash.Kind.BAD
                 bannerText = "Time's up!"
+                bannerSub = null
                 banner = bannerText to f.id
                 delay(2_000)
                 if (banner?.second == f.id) banner = null
@@ -1123,6 +1127,7 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                 // A bonus word doesn't fly to a goal: it shows in gold where it was made.
                 bannerKind = Flash.Kind.BONUS
                 bannerText = "★ ${f.word} ★"
+                bannerSub = null
                 banner = bannerText to f.id
                 burst = Burst(anchors.word - anchors.origin, big = false, id = f.id)
                 // The banner gives way as the word flies off to its badge.
@@ -1131,20 +1136,37 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                 return
             }
             if (f.kind != Flash.Kind.GOOD) return
+            // The celebration, and the streak it extends: (text, streak days, the streak's name).
+            val (plain, streak, streakName) = when {
+                f.complete -> Triple("Every word found!", f.goalStreak, targets.lastOrNull()?.label)
+                f.nineLetter -> Triple("Nine-letter word!", f.nineStreak, "nine-letter")
+                f.reachedGoal != null -> Triple("${f.reachedGoal.label}!", f.goalStreak, f.reachedGoal.label)
+                // The day's first word only celebrates a milestone.
+                f.playedStreak in Streaks.MILESTONES -> Triple("", f.playedStreak, null)
+                else -> return
+            }
+            // A milestone gets its own banner and the big confetti; otherwise a
+            // streak of two or more days is a quiet second line.
+            val milestone = streak in Streaks.MILESTONES
             val text = when {
-                f.complete -> "Every word found!"
-                f.nineLetter -> "Nine-letter word!"
-                f.reachedGoal != null -> "${f.reachedGoal.label}!"
+                milestone && streakName != null -> "$streak-day $streakName streak!"
+                milestone -> "$streak-day streak!"
+                else -> plain
+            }
+            val sub = when {
+                milestone && plain.isNotEmpty() -> plain
+                streak >= 2 -> "$streak days running"
                 else -> null
-            } ?: return
+            }
             delay(LAND_MS.toLong())
             bannerKind = Flash.Kind.GOOD
             val goal = targets.indexOf(f.reachedGoal).takeIf { it >= 0 }
             val from = goal?.let { anchors.gauges[it] } ?: anchors.word
-            burst = Burst(from - anchors.origin, big = f.complete || f.nineLetter, id = f.id)
+            burst = Burst(from - anchors.origin, big = f.complete || f.nineLetter || milestone, id = f.id)
             banner = text to f.id
             bannerText = text
-            delay(1800)
+            bannerSub = sub
+            delay(if (milestone) 2600 else 1800)
             if (banner?.second == f.id) banner = null
         }
         LaunchedEffect(flash?.id) {
@@ -1184,14 +1206,21 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                     },
                     shadowElevation = 8.dp,
                 ) {
-                    Text(
-                        bannerText,
-                        fontFamily = LocalGameColors.current.wordFont,
-                        fontSize = wordSize(28),
-                        maxLines = 1,
-                        softWrap = false,
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-                    )
+                    ) {
+                        Text(
+                            bannerText,
+                            fontFamily = LocalGameColors.current.wordFont,
+                            fontSize = wordSize(28),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        bannerSub?.let { line ->
+                            Text(line, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                        }
+                    }
                 }
             }
         }

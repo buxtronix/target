@@ -170,6 +170,7 @@ fun TargetApp(vm: GameViewModel) {
             val daily by vm.daily.collectAsStateWithLifecycle()
             val targetDaily by vm.targetDaily.collectAsStateWithLifecycle()
             val kept by vm.kept.collectAsStateWithLifecycle()
+            val streaks by vm.streaks.collectAsStateWithLifecycle()
             LobbyScreen(
                 settings,
                 current = state.game.takeIf { !state.loading },
@@ -178,9 +179,10 @@ fun TargetApp(vm: GameViewModel) {
                 smhDays = daily,
                 dailyDays = targetDaily,
                 kept = kept,
+                streaks = streaks,
                 message = state.message,
                 onMessageShown = vm::messageShown,
-                onRefresh = { vm.refreshDaily(); vm.refreshTargetDaily(); vm.refreshKept() },
+                onRefresh = { vm.refreshDaily(); vm.refreshTargetDaily(); vm.refreshKept(); vm.refreshStreaks(announce = true) },
                 onContinue = { nav.toGame() },
                 onTimed = vm.settings::setTimedGame,
                 onStart = { d, timed -> vm.newGame(d, timed); nav.toGame() },

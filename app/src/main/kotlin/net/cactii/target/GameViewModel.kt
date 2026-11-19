@@ -31,7 +31,11 @@ import net.cactii.target.game.Difficulty
 import net.cactii.target.game.GameState
 import net.cactii.target.game.PuzzleDates
 import net.cactii.target.game.Spelling
+import net.cactii.target.game.GameKind
 import net.cactii.target.game.Stats
+import net.cactii.target.game.StreakLevel
+import net.cactii.target.game.StreakSummary
+import net.cactii.target.game.Streaks
 import net.cactii.target.game.StatsSummary
 import net.cactii.target.game.SubmitResult
 import net.cactii.target.game.Target
@@ -52,6 +56,13 @@ data class Flash(
     val complete: Boolean = false,
     /** The timer ran out. */
     val timeUp: Boolean = false,
+    /**
+     * Streaks this word extended, on the puzzle's own day: the goal it reached,
+     * the nine-letter word, and days played (on the day's first word). 0 if none.
+     */
+    val goalStreak: Int = 0,
+    val nineStreak: Int = 0,
+    val playedStreak: Int = 0,
     val id: Long = SystemClock.uptimeMillis(),
 ) {
     /** GOOD counts towards the goals; BONUS is accepted but not counted. */
@@ -92,6 +103,10 @@ data class DailyDay(val date: String, val label: String, val game: GameState?)
 /** One day's built-in daily puzzle and the player's progress on it, if started. */
 data class TargetDailyDay(val date: String, val label: String, val game: GameState?, val id: DailyId)
 
+/** Goal names for a ladder with no games yet. */
+private val DAILY_GOALS = listOf("Good", "Very good", "Excellent")
+private val SMH_GOALS = listOf("Average", "Good", "Excellent")
+
 class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     val settings = SettingsStore(app)
@@ -124,6 +139,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** The last game deleted from the lobby, so it can be put back. */
     private var lastDeleted: Pair<String, String>? = null
 
+    private val _streaks = MutableStateFlow<Map<GameKind, StreakSummary>>(emptyMap())
+    /** Daily and newspaper puzzle streaks, as of today. */
+    val streaks: StateFlow<Map<GameKind, StreakSummary>> = _streaks.asStateFlow()
+
     private val _elapsed = MutableStateFlow(0L)
     /**
      * The current game's active play time. Kept apart from [state] so that a
@@ -155,6 +174,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(loading = false, game = game, home = home).withTiming(record) }
             updateTimer()
             refreshKept()
+            refreshStreaks()
         }
     }
 
@@ -193,13 +213,64 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             )
             SubmitResult.Unknown -> Flash("Not in the word list", Flash.Kind.BAD, word)
             SubmitResult.Complete -> Flash("Complete!", Flash.Kind.GOOD, word, reached, nine, complete = true)
-        }
+        }.let { f -> if (f.kind == Flash.Kind.GOOD || f.kind == Flash.Kind.BONUS) withStreaks(f, game, next, reached, nine) else f }
         val accepted = next !== game
         _state.update {
             it.copy(game = next, selection = if (accepted) emptyList() else it.selection, flash = flash)
         }
         if (accepted) save()
         if (next.finished) updateTimer()
+    }
+
+    /**
+     * Adds the streaks a word extends to its [flash]: only for a daily or
+     * newspaper puzzle played on its own day, first attempt. Also says when
+     * the day's first word earns a shield.
+     */
+    private fun withStreaks(flash: Flash, before: GameState, after: GameState, reached: Target?, nine: Boolean): Flash {
+        val kind = Stats.kind(after.puzzle)
+        val summary = _streaks.value[kind] ?: return flash
+        val today = DailyPuzzles.today()
+        if (Stats.puzzleDate(after.puzzle) != today) return flash
+        val record = _state.value.record
+        if (record?.frozen == true || (record?.hasWords == true && !record.playedOnDay)) return flash
+        fun extended(level: StreakLevel?) = level?.let { if (it.doneToday) it.current else it.current + 1 } ?: 0
+        val firstWord = before.correctCount == 0 && before.bonusFound.isEmpty()
+        val played = if (firstWord) extended(summary.levels.first()) else 0
+        val goal = reached?.let { t -> extended(summary.levels.getOrNull(after.puzzle.targets.indexOf(t) + 1)) } ?: 0
+        if (firstWord && !summary.playedToday && (summary.run + 1) % Streaks.SHIELD_DAYS == 0 && summary.shields < Streaks.MAX_SHIELDS) {
+            _state.update { it.copy(message = "Streak shield earned: a day you miss won't end your streaks.") }
+        }
+        return flash.copy(goalStreak = goal, nineStreak = if (nine) extended(summary.nine) else 0, playedStreak = played)
+    }
+
+    /**
+     * Works out the streaks again from the records. From the lobby
+     * ([announce]), also says once if a shield covered a missed day.
+     */
+    fun refreshStreaks(announce: Boolean = false) {
+        viewModelScope.launch {
+            val today = DailyPuzzles.today()
+            val all = withContext(saveDispatcher) { stats.all() }
+            val result = withContext(Dispatchers.Default) {
+                mapOf(
+                    GameKind.DAILY to Streaks.summary(all.filter { it.kind == GameKind.DAILY }, today, DAILY_GOALS),
+                    GameKind.SMH to Streaks.summary(all.filter { it.kind == GameKind.SMH }, today, SMH_GOALS),
+                )
+            }
+            _streaks.value = result
+            if (!announce) return@launch
+            for ((kind, summary) in result) {
+                val day = summary.lastShielded ?: continue
+                // Only lately, and only once.
+                if (day < PuzzleDates.addDays(today, -2)) continue
+                val note = "${kind.prefix}:$day"
+                if (note in settings.shieldNotices) continue
+                settings.shieldNotices = settings.shieldNotices + note
+                val name = if (kind == GameKind.DAILY) "Daily" else "SMH"
+                _state.update { it.copy(message = "A shield kept your ${summary.levels.first().current}-day $name streak going.") }
+            }
+        }
     }
 
     fun shuffle() {
@@ -273,7 +344,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Kept games ----
 
     /** The stats screen's figures. */
-    suspend fun statsSummary(): StatsSummary = withContext(saveDispatcher) { Stats.summary(stats.all()) }
+    suspend fun statsSummary(): StatsSummary = withContext(saveDispatcher) { Stats.summary(stats.all()) }.copy(
+        dailyStreaks = _streaks.value[GameKind.DAILY],
+        smhStreaks = _streaks.value[GameKind.SMH],
+    )
 
     fun refreshKept() {
         viewModelScope.launch { _kept.value = withContext(saveDispatcher) { saves.kept() } }
@@ -543,6 +617,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             saves.saveCurrent(game)
             if (saves.home == null) saveDayCopy(game)
             val record = stats.update(game, time)
+            if (!game.puzzle.isRandom) refreshStreaks()
             // The word sheet shows the record's times once the game is finished.
             if (record != null) _state.update { s -> if (s.game?.puzzle?.let(Stats::key) == record.key) s.copy(record = record) else s }
         }

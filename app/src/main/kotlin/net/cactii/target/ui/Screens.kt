@@ -13,6 +13,14 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.foundation.background
+import net.cactii.target.game.DailyPuzzles
+import net.cactii.target.game.StreakSummary
+import net.cactii.target.game.StreakLevel
+import net.cactii.target.game.StreakDay
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -224,6 +232,7 @@ fun LobbyScreen(
     smhDays: List<DailyDay>,
     dailyDays: List<TargetDailyDay>,
     kept: List<KeptGame>,
+    streaks: Map<GameKind, StreakSummary>,
     message: String?,
     onMessageShown: () -> Unit,
     onRefresh: () -> Unit,
@@ -243,6 +252,8 @@ fun LobbyScreen(
     onHelp: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(LobbyTab.PLAY) }
+    // Streaks show on the row for today's puzzle.
+    val todayDate = remember(dailyDays) { DailyPuzzles.today() }
     BackHandler(enabled = tab != LobbyTab.PLAY) { tab = LobbyTab.PLAY }
     var confirmDelete by remember { mutableStateOf<KeptGame?>(null) }
     // A started puzzle to restart once confirmed, and how.
@@ -314,13 +325,19 @@ fun LobbyScreen(
                         val latest = smhDays.firstOrNull()
                         if (today == null || latest == null) CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
                         today?.let { day ->
-                            TargetDailyRow(day, today = true, current = currentIsDay && day.id.source == current?.puzzle?.source) {
+                            TargetDailyRow(
+                                day, today = true, current = currentIsDay && day.id.source == current?.puzzle?.source,
+                                streak = streaks[GameKind.DAILY]?.takeIf { day.date == todayDate },
+                            ) {
                                 onPlayDaily(day.id)
                             }
                         }
                         if (today != null && latest != null) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         latest?.let { day ->
-                            DailyRow(day, latest = true, named = true, current = currentIsDay && day.date == current?.puzzle?.date) {
+                            DailyRow(
+                                day, latest = true, named = true, current = currentIsDay && day.date == current?.puzzle?.date,
+                                streak = streaks[GameKind.SMH]?.takeIf { day.date == todayDate },
+                            ) {
                                 onPlaySmh(day.date)
                             }
                         }
@@ -362,6 +379,7 @@ fun LobbyScreen(
                             TargetDailyRow(
                                 day, today = i == 0, button = false,
                                 current = currentIsDay && day.id.source == current?.puzzle?.source,
+                                streak = streaks[GameKind.DAILY]?.takeIf { day.date == todayDate },
                                 onRestart = day.game?.takeIf { it.started }?.let { g -> { restart = g to { onRestartDaily(day.id) } } },
                             ) { onPlayDaily(day.id) }
                         }
@@ -374,6 +392,7 @@ fun LobbyScreen(
                         smhDays.forEachIndexed { i, day ->
                             DailyRow(
                                 day, latest = i == 0, button = false,
+                                streak = streaks[GameKind.SMH]?.takeIf { day.date == todayDate },
                                 current = currentIsDay && day.date == current?.puzzle?.date,
                                 onRestart = day.game?.takeIf { it.started }?.let { g -> { restart = g to { onRestartSmh(day.date) } } },
                             ) { onPlaySmh(day.date) }
@@ -562,13 +581,43 @@ private fun KeptRow(game: KeptGame, onOpen: () -> Unit, onLock: () -> Unit, onDe
 }
 
 /**
+ * "· 🔥 12 Good": the top streak running (at two days or more). The flame is
+ * lit once that level has been reached today, and greyed until then.
+ */
+@Composable
+private fun StreakFlame(level: StreakLevel) {
+    val played = level.name == "Played"
+    val label = "${level.current}" + if (played) "" else " ${level.name}"
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            contentDescription = "${level.current}-day " + (if (played) "" else "${level.name} ") +
+                "streak" + if (level.doneToday) "" else ", not yet today"
+        },
+    ) {
+        Text(" · ", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(
+            Icons.Default.LocalFireDepartment,
+            contentDescription = null,
+            tint = if (level.doneToday) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            modifier = Modifier.size(16.dp),
+        )
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
  * A puzzle's progress line and, once its nine-letter word has been found, that
  * word in a green chip. Nothing is shown for a word not yet found, so it isn't given away.
  */
 @Composable
-private fun Progress(game: GameState?) {
+private fun Progress(game: GameState?, streak: StreakSummary? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(progressText(game))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(progressText(game))
+            streak?.headline?.let { StreakFlame(it) }
+        }
         game?.nineLetterFound?.forEach { word -> NineLetterChip(word) }
         // Once finished, the missed ones were revealed, so show them too, outlined rather than green.
         if (game?.finished == true) game.nineLetterMissed.forEach { word -> NineLetterChip(word, found = false, label = false) }
@@ -584,6 +633,8 @@ private fun DailyRow(
     named: Boolean = false,
     /** A button for the action rather than plain text. */
     button: Boolean = latest,
+    /** The puzzle's streaks, on today's row. */
+    streak: StreakSummary? = null,
     onRestart: (() -> Unit)? = null,
     onPlay: () -> Unit,
 ) {
@@ -598,7 +649,7 @@ private fun DailyRow(
                 },
             )
         },
-        supportingContent = { Progress(day.game) },
+        supportingContent = { Progress(day.game, streak) },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Started puzzles can be played again from scratch, e.g. by someone else.
@@ -626,6 +677,8 @@ private fun TargetDailyRow(
     current: Boolean,
     /** A button for the action rather than plain text. */
     button: Boolean = today,
+    /** The puzzle's streaks, on today's row. */
+    streak: StreakSummary? = null,
     onRestart: (() -> Unit)? = null,
     onPlay: () -> Unit,
 ) {
@@ -634,7 +687,7 @@ private fun TargetDailyRow(
     val name = (if (today) "Today" else day.label) + " · ${day.id.title}"
     ListItem(
         headlineContent = { Text(name) },
-        supportingContent = { Progress(game) },
+        supportingContent = { Progress(game, streak) },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onRestart != null) {
@@ -677,8 +730,8 @@ private fun StatsContent(s: StatsSummary?) {
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    KindStatsCard("Daily puzzle", s.daily)
-    KindStatsCard(SmhPuzzle.SOURCE_NAME, s.smh)
+    KindStatsCard("Daily puzzle", s.daily, s.dailyStreaks)
+    KindStatsCard(SmhPuzzle.SOURCE_NAME, s.smh, s.smhStreaks)
     RandomStatsCard(s.random)
     Card(colors = cardColors(), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -719,7 +772,7 @@ private fun StatTile(value: String, label: String, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun KindStatsCard(title: String, k: KindStats) {
+private fun KindStatsCard(title: String, k: KindStats, streaks: StreakSummary?) {
     Card(colors = cardColors(), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
@@ -736,6 +789,7 @@ private fun KindStatsCard(title: String, k: KindStats) {
             GoalBars(k.distribution)
             k.best?.let { b -> StatLine("Best", "${recordName(b)} · ${b.found} of ${b.size}") }
             GoalTimes(k.goalTimes, k.trend)
+            streaks?.let { StreaksBlock(it) }
         }
     }
 }
@@ -805,6 +859,87 @@ private fun GoalTimes(times: List<GoalTime>, trend: Trend?) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/**
+ * Each streak's current and best length, shields, and the last five weeks as
+ * a calendar of dots: darker for a higher goal, ringed for a nine-letter word,
+ * outlined for a day a shield covered.
+ */
+@Composable
+private fun StreaksBlock(s: StreakSummary) {
+    Text("Streaks", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val shown = s.levels.filter { it.best > 0 }
+    if (shown.isEmpty() && s.nine.best == 0) {
+        Text(
+            "Play on the puzzle's own day to start a streak.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    shown.forEach { l ->
+        StatLine(if (l.name == "Played") "Days played" else l.name, "${l.current} · best ${l.best}")
+    }
+    if (s.nine.best > 0) StatLine("Nine-letter word", "${s.nine.current} · best ${s.nine.best}")
+    if (s.shields > 0) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                if (s.shields == 1) "1 shield: a missed day won't end your streaks"
+                else "${s.shields} shields: missed days won't end your streaks",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+    StreakCalendar(s.calendar, s.levels.size - 1)
+}
+
+/** Five weeks of days, oldest first, seven to a row. One hue, darker for a higher goal. */
+@Composable
+private fun StreakCalendar(days: List<StreakDay>, goals: Int) {
+    val primary = MaterialTheme.colorScheme.primary
+    val track = LocalGameColors.current.gaugeTrack
+    val ink = MaterialTheme.colorScheme.onSurface
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        days.chunked(7).forEach { week ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                week.forEach { d ->
+                    val fill = when {
+                        d.level < 0 -> if (d.shielded) Color.Transparent else track
+                        goals == 0 -> primary
+                        else -> primary.copy(alpha = 0.25f + 0.75f * d.level / goals)
+                    }
+                    Box(
+                        Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(fill)
+                            .then(
+                                when {
+                                    d.nineLetter -> Modifier.border(2.dp, ink, CircleShape)
+                                    d.shielded -> Modifier.border(1.5.dp, primary, CircleShape)
+                                    else -> Modifier
+                                },
+                            )
+                            .semantics {
+                                contentDescription = PuzzleDates.label(d.date) + ": " + when {
+                                    d.shielded -> "covered by a shield"
+                                    d.level < 0 -> "not played"
+                                    d.level == 0 -> "played"
+                                    else -> "goal ${d.level} reached"
+                                } + if (d.nineLetter) ", nine-letter word" else ""
+                            },
+                    )
+                }
+            }
+        }
+    }
+    Text(
+        "Last 5 weeks. Darker: a higher goal. Ringed: nine-letter word. Outlined: covered by a shield.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
