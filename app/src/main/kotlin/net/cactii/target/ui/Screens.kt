@@ -749,6 +749,23 @@ private fun StatsContent(s: StatsSummary?) {
     )
 }
 
+/**
+ * A section within a stats card: a divider, then a bold heading in the
+ * normal text colour, with a little more room above than between its rows.
+ */
+@Composable
+private fun StatsSubheading(text: String) {
+    Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Text(
+            text,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.semantics { heading() },
+        )
+    }
+}
+
 @Composable
 private fun StatLine(label: String, value: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -785,7 +802,7 @@ private fun KindStatsCard(title: String, k: KindStats, streaks: StreakSummary?) 
                 StatTile(percent(k.averageShare), "Words found\n(average)", Modifier.weight(1f))
                 StatTile("${k.nineLetter}", "Nine-letter\nwords found", Modifier.weight(1f))
             }
-            Text("Goal reached", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            StatsSubheading("Goal reached")
             GoalBars(k.distribution)
             k.best?.let { b -> StatLine("Best", "${recordName(b)} · ${b.found} of ${b.size}") }
             GoalTimes(k.goalTimes, k.trend)
@@ -842,7 +859,7 @@ private fun GoalBars(distribution: List<Pair<String, Int>>) {
 private fun GoalTimes(times: List<GoalTime>, trend: Trend?) {
     val known = times.filter { it.games > 0 }
     if (known.isEmpty()) return
-    Text("Time to reach", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    StatsSubheading("Time to reach")
     known.forEach { t ->
         StatLine(t.name, "typically ${Stats.formatTime(t.typicalMs!!)} · best ${Stats.formatTime(t.bestMs!!)}")
     }
@@ -868,7 +885,7 @@ private fun GoalTimes(times: List<GoalTime>, trend: Trend?) {
  */
 @Composable
 private fun StreaksBlock(s: StreakSummary) {
-    Text("Streaks", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    StatsSubheading("Streaks")
     val shown = s.levels.filter { it.best > 0 }
     if (shown.isEmpty() && s.nine.best == 0) {
         Text(
@@ -953,7 +970,7 @@ private fun RandomStatsCard(bands: List<BandStats>) {
             }
             bands.filter { it.played > 0 }.forEach { b ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("${b.difficulty.label} words", style = MaterialTheme.typography.labelLarge)
+                    StatsSubheading("${b.difficulty.label} words")
                     Row {
                         StatTile(b.played.toString(), "Played", Modifier.weight(1f))
                         StatTile(percent(b.averageShare), "Average", Modifier.weight(1f))
