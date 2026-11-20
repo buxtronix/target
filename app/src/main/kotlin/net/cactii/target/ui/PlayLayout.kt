@@ -51,6 +51,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -1109,7 +1111,8 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
         var bannerText by remember { mutableStateOf("") }
         // A second line: a streak this word extended, e.g. "4 days running".
         var bannerSub by remember { mutableStateOf<String?>(null) }
-        var burst by remember { mutableStateOf<Burst?>(null) }
+        // Confetti bursts on show; a record time adds a second one.
+        val bursts = remember { mutableStateListOf<Burst>() }
         // Each celebration plays out in full, even if another word is submitted
         // meanwhile; cut short, it would leave its banner on screen.
         val celebrations = rememberCoroutineScope()
@@ -1129,7 +1132,7 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                 bannerText = "★ ${f.word} ★"
                 bannerSub = null
                 banner = bannerText to f.id
-                burst = Burst(anchors.word - anchors.origin, big = false, id = f.id)
+                bursts += Burst(anchors.word - anchors.origin, big = false, id = f.id)
                 // The banner gives way as the word flies off to its badge.
                 delay(BONUS_HOLD_MS.toLong())
                 if (banner?.second == f.id) banner = null
@@ -1154,27 +1157,35 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                 else -> plain
             }
             // A milestone banner already says the streak; its second line names the goal, if any.
-            val sub = when {
+            val streakLine = when {
                 milestone -> plain.ifEmpty { null }
                 streak >= 2 -> "$streak days running"
                 else -> null
             }
+            // Faster than ever to this goal: say so under the streak, if any.
+            val bestLine = f.beatBestMs?.let { "Fastest yet! Best was ${Stats.formatTime(it)}" }
+            val sub = listOfNotNull(streakLine, bestLine).joinToString("\n").ifEmpty { null }
             delay(LAND_MS.toLong())
             bannerKind = Flash.Kind.GOOD
             val goal = targets.indexOf(f.reachedGoal).takeIf { it >= 0 }
             val from = goal?.let { anchors.gauges[it] } ?: anchors.word
-            burst = Burst(from - anchors.origin, big = f.complete || f.nineLetter || milestone, id = f.id)
+            bursts += Burst(from - anchors.origin, big = f.complete || f.nineLetter || milestone, id = f.id)
             banner = text to f.id
             bannerText = text
             bannerSub = sub
-            delay(if (milestone) 2600 else 1800)
+            if (f.beatBestMs != null) {
+                // A second pop of confetti, from the banner, for the record time.
+                delay(450)
+                bursts += Burst(anchors.word - anchors.origin, big = true, id = -f.id)
+            }
+            delay(if (milestone || f.beatBestMs != null) 2600 else 1800)
             if (banner?.second == f.id) banner = null
         }
         LaunchedEffect(flash?.id) {
             val f = flash ?: return@LaunchedEffect
             celebrations.launch { celebrate(f) }
         }
-        burst?.let { Confetti(it) { if (burst?.id == it.id) burst = null } }
+        bursts.toList().forEach { b -> key(b.id) { Confetti(b) { bursts.remove(b) } } }
         // The banner covers the word line, which is empty once the word has flown off.
         val bannerCentre = anchors.word - anchors.origin
         Box(
@@ -1218,7 +1229,7 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                             maxLines = 1,
                             softWrap = false,
                         )
-                        bannerSub?.let { line ->
+                        bannerSub?.lines()?.forEach { line ->
                             Text(line, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
                         }
                     }

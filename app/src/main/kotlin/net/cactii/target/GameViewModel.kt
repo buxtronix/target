@@ -63,6 +63,8 @@ data class Flash(
     val goalStreak: Int = 0,
     val nineStreak: Int = 0,
     val playedStreak: Int = 0,
+    /** The goal it reached came faster than ever before: the previous best time, else null. */
+    val beatBestMs: Long? = null,
     val id: Long = SystemClock.uptimeMillis(),
 ) {
     /** GOOD counts towards the goals; BONUS is accepted but not counted. */
@@ -150,6 +152,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
      */
     val elapsed: StateFlow<Long> = _elapsed.asStateFlow()
 
+    /** For the current game, the fastest earlier time to each goal in games like it. */
+    private var goalBests: Map<Int, Stats.BestTime> = emptyMap()
+
     private var timerJob: Job? = null
     private var gameVisible = false
     private var tourOpen = false
@@ -214,12 +219,33 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             SubmitResult.Unknown -> Flash("Not in the word list", Flash.Kind.BAD, word)
             SubmitResult.Complete -> Flash("Complete!", Flash.Kind.GOOD, word, reached, nine, complete = true)
         }.let { f -> if (f.kind == Flash.Kind.GOOD || f.kind == Flash.Kind.BONUS) withStreaks(f, game, next, reached, nine) else f }
+            .let { f -> withBestTime(f, next, reached) }
         val accepted = next !== game
         _state.update {
             it.copy(game = next, selection = if (accepted) emptyList() else it.selection, flash = flash)
         }
         if (accepted) save()
         if (next.finished) updateTimer()
+    }
+
+    /**
+     * Marks a [flash] whose goal came faster than in any earlier game like this
+     * one, once there are enough earlier games for that to mean something.
+     */
+    private fun withBestTime(flash: Flash, game: GameState, reached: Target?): Flash {
+        if (reached == null || !_state.value.timeKnown) return flash
+        val best = goalBests[game.puzzle.targets.indexOf(reached)] ?: return flash
+        if (best.games < Stats.BEST_TIME_AFTER || _elapsed.value >= best.ms) return flash
+        return flash.copy(beatBestMs = best.ms)
+    }
+
+    /** Works out [goalBests] for [game], the new current game. */
+    private fun loadGoalBests(game: GameState) {
+        goalBests = emptyMap()
+        viewModelScope.launch {
+            val bests = withContext(saveDispatcher) { Stats.bestGoalTimes(stats.all(), game.puzzle) }
+            if (_state.value.game?.puzzle?.let(Stats::key) == Stats.key(game.puzzle)) goalBests = bests
+        }
     }
 
     /**
@@ -328,6 +354,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
      * unless that's unknown or it's a restarted puzzle, which aren't timed.
      */
     private fun GameUiState.withTiming(record: GameRecord?): GameUiState {
+        game?.let(::loadGoalBests)
         val known = record == null || (!record.frozen && record.activeMs != null)
         _elapsed.value = if (known) record?.activeMs ?: 0L else 0L
         return copy(record = record, timeKnown = known)

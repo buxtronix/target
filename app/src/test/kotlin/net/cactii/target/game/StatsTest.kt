@@ -225,4 +225,29 @@ class StatsTest {
         assertEquals("1:05 in all", Stats.timeLine(none))
         assertEquals(65_000L, Stats.shareTime(none))
     }
+
+    @Test fun bestGoalTimesCompareLikeWithLike() {
+        fun timedDaily(n: Int, goodAt: Long) = Stats.record(
+            Stats.record(null, daily(n, found = 1), DailyPuzzles.date(n), 1_000)!!,
+            daily(n, found = 5), DailyPuzzles.date(n), goodAt,
+        )!!
+        val records = listOf(
+            timedDaily(10, 120_000), timedDaily(11, 90_000), timedDaily(12, 150_000),
+            // Restarted: doesn't count.
+            Stats.freeze(timedDaily(13, 10_000)),
+            // A random game isn't compared with dailies.
+            Stats.record(Stats.record(null, random(1), "2026-11-14", 1_000)!!, random(6), "2026-11-14", 5_000)!!,
+        )
+        val bests = Stats.bestGoalTimes(records + timedDaily(14, 1_000), daily(14).puzzle)
+        assertEquals(Stats.BestTime(90_000, 3), bests[0])
+        assertNull(bests[1])
+
+        // Random puzzles only against the same word count.
+        // (A different random puzzle: the same puzzle would be the game itself, and left out.)
+        fun other(size: Int) = Puzzle("HIRELINGS", "SGNILERIH", (1..size).map { "W$it" })
+        val small = Stats.bestGoalTimes(records, other(10))
+        assertEquals(Stats.BestTime(5_000, 1), small[0])
+        assertTrue(Stats.bestGoalTimes(records, other(50)).isEmpty())
+        assertTrue(Stats.bestGoalTimes(records, random(0).puzzle).isEmpty())
+    }
 }

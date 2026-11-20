@@ -297,6 +297,32 @@ object Stats {
 
     // ---- Summary ----
 
+    /** Earlier timed games needed to reach a goal before beating the best time is celebrated. */
+    const val BEST_TIME_AFTER = 3
+
+    /** The fastest earlier time to one goal, from [games] games that reached it with a known time. */
+    data class BestTime(val ms: Long, val games: Int)
+
+    /**
+     * For each goal (by index), the fastest time to it in other games like
+     * [puzzle]: the same kind, and for random puzzles the same word count
+     * (a bigger puzzle naturally takes longer). Restarted games don't count.
+     */
+    fun bestGoalTimes(records: Collection<GameRecord>, puzzle: Puzzle): Map<Int, BestTime> {
+        val kind = kind(puzzle)
+        val key = key(puzzle)
+        val band = Difficulty.entries.firstOrNull { puzzle.answers.size in it.range } ?: Difficulty.HARD
+        val alike = records.filter { r ->
+            r.kind == kind && r.key != key && !r.frozen &&
+                (kind != GameKind.RANDOM || (Difficulty.entries.firstOrNull { r.size in it.range } ?: Difficulty.HARD) == band)
+        }
+        val goals = alike.maxOfOrNull { it.goalMs.size } ?: 0
+        return (0 until goals).mapNotNull { i ->
+            val times = alike.mapNotNull { it.goalMs.getOrNull(i) }
+            times.minOrNull()?.let { i to BestTime(it, times.size) }
+        }.toMap()
+    }
+
     /** Games in a trend comparison: the latest this many, against the same number before. */
     const val TREND_GAMES = 10
 
