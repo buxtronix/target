@@ -29,6 +29,16 @@ class TrophiesTest {
         assertNull(TrophyProgress(Trophy.WORDSMITH, 30_000).next)
     }
 
+    @Test fun wordingGetsKeenerNearTheNextTier() {
+        assertEquals("260 / 1,000 for Silver", TrophyProgress(Trophy.WORDSMITH, 260).progressLine)
+        assertEquals("740 / 1,000. Halfway to Silver", TrophyProgress(Trophy.WORDSMITH, 740).progressLine)
+        assertEquals("960 / 1,000. Silver is close!", TrophyProgress(Trophy.WORDSMITH, 960).progressLine)
+        assertEquals("Platinum. The top.", TrophyProgress(Trophy.WORDSMITH, 30_000).progressLine)
+        assertEquals("740 more words for Silver", TrophyProgress(Trophy.WORDSMITH, 260).nextStep)
+        assertEquals("A 30-day streak for Gold", TrophyProgress(Trophy.STREAKER, 13).nextStep)
+        assertNull(TrophyProgress(Trophy.COLLECTOR, 5_000).nextStep)
+    }
+
     @Test fun progressFromRecords() {
         val records = listOf(
             daily(1, found = 11, nine = true, goodMs = 200_000),
@@ -46,7 +56,6 @@ class TrophiesTest {
         assertEquals(1, value(p, Trophy.PERFECTIONIST))
         // Good at 3:20 counts; at 6:40 doesn't. (The time passed is when it was reached.)
         assertEquals(1, value(p, Trophy.QUICK_THINKER))
-        assertEquals(0, value(p, Trophy.NEWSPAPER))
         assertEquals(Tier.BRONZE, p.single { it.trophy == Trophy.PERFECTIONIST }.tier)
     }
 

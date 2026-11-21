@@ -10,19 +10,44 @@ enum class Tier(val label: String) {
 }
 
 /**
- * A trophy: what it counts, and the value needed for each tier, Bronze to
- * Platinum.
+ * A trophy: its [story] (a line in its spirit, for the details), what it
+ * [counts], the [unit] it counts in ("740 more words"), and the value needed
+ * for each tier, Bronze to Platinum. A [streak] trophy counts a streak's length.
  */
-enum class Trophy(val title: String, val counts: String, val thresholds: List<Int>) {
-    WORDSMITH("Wordsmith", "Words found", listOf(100, 1_000, 5_000, 25_000)),
-    NINE_LETTER("Nine-letter hunter", "Games where you found the nine-letter word", listOf(5, 25, 100, 365)),
-    REGULAR("Regular", "Days you played a daily or SMH puzzle on its own day", listOf(7, 30, 100, 365)),
-    STREAKER("Streaker", "Your longest streak of days played", listOf(3, 7, 30, 100)),
-    STEADY_HAND("Steady hand", "Your longest streak reaching the first goal", listOf(3, 7, 21, 60)),
-    PERFECTIONIST("Perfectionist", "Games with every word found", listOf(1, 5, 25, 100)),
-    COLLECTOR("Collector", "Bonus words found", listOf(10, 50, 250, 1_000)),
-    QUICK_THINKER("Quick thinker", "Daily puzzles reaching Good within 5 minutes", listOf(1, 10, 50, 150)),
-    NEWSPAPER("Newspaper reader", "SMH puzzles played", listOf(7, 30, 100, 365)),
+enum class Trophy(
+    val title: String,
+    val story: String,
+    val counts: String,
+    val unit: String,
+    val thresholds: List<Int>,
+    val streak: Boolean = false,
+) {
+    WORDSMITH("Wordsmith", "Words, words, words – found overall", "Words found", "words", listOf(100, 1_000, 5_000, 25_000)),
+    NINE_LETTER(
+        "Nine-letter hunter", "Filling the grid – nine-letter words found",
+        "Games where you found the nine-letter word", "nine-letter words", listOf(5, 25, 100, 365),
+    ),
+    REGULAR(
+        "Regular", "Same time tomorrow? Dailies played on the day",
+        "Days you played a daily or SMH puzzle on its own day", "days", listOf(7, 30, 100, 365),
+    ),
+    STREAKER(
+        "Streaker", "Don't break the chain! Longest streak played so far",
+        "Your longest streak of days played", "days", listOf(3, 7, 30, 100), streak = true,
+    ),
+    STEADY_HAND(
+        "Steady hand", "Longest streak to the first goal – consistently good!",
+        "Your longest streak reaching the first goal", "days", listOf(3, 7, 21, 60), streak = true,
+    ),
+    PERFECTIONIST(
+        "Perfectionist", "No word left behind – every word found. Excellent!",
+        "Games with every word found", "games", listOf(1, 5, 25, 100),
+    ),
+    COLLECTOR("Collector", "Who doesn't like a bonus (word)?", "Bonus words found", "bonus words", listOf(10, 50, 250, 1_000)),
+    QUICK_THINKER(
+        "Quick thinker", "Good within 5 minutes!",
+        "Daily puzzles reaching Good within 5 minutes", "games", listOf(1, 10, 50, 150),
+    ),
     ;
 
     /** The tier [value] reaches. */
@@ -41,6 +66,42 @@ data class TrophyProgress(val trophy: Trophy, val value: Int) {
 
     /** The value for the next tier, or null at Platinum. */
     val next: Int? get() = trophy.next(tier)
+
+    /** The tier after this one, or null at Platinum. */
+    val nextTier: Tier? get() = if (next == null) null else Tier.entries[tier.ordinal + 1]
+
+    /** How far from this tier's start to the next, 0 to 1 (1 at Platinum). */
+    val fraction: Float
+        get() {
+            val to = next ?: return 1f
+            val from = if (tier == Tier.NONE) 0 else trophy.thresholds[tier.ordinal - 1]
+            return ((value - from).toFloat() / (to - from)).coerceIn(0f, 1f)
+        }
+
+    /**
+     * The card's progress line, keener as the next tier gets closer:
+     * "260 / 1,000 for Silver", "740 / 1,000. Halfway to Silver",
+     * "960 / 1,000. Silver is close!", or "Platinum. The top."
+     */
+    val progressLine: String
+        get() {
+            val to = next ?: return "Platinum. The top."
+            val name = nextTier!!.label
+            val counts = "${"%,d".format(value)} / ${"%,d".format(to)}"
+            return when {
+                fraction >= 0.9f -> "$counts. $name is close!"
+                fraction >= 0.5f -> "$counts. Halfway to $name"
+                else -> "$counts for $name"
+            }
+        }
+
+    /** The next step in words: "740 more words for Silver", or "A 30-day streak for Gold". */
+    val nextStep: String?
+        get() {
+            val to = next ?: return null
+            val name = nextTier!!.label
+            return if (trophy.streak) "A $to-day streak for $name" else "${"%,d".format(to - value)} more ${trophy.unit} for $name"
+        }
 }
 
 object Trophies {
@@ -65,7 +126,6 @@ object Trophies {
             Trophy.QUICK_THINKER -> played.count { r ->
                 r.kind == GameKind.DAILY && !r.frozen && (r.goalMs.getOrNull(0)?.let { it <= QUICK_MS } == true)
             }
-            Trophy.NEWSPAPER -> played.count { it.kind == GameKind.SMH }
         }
         return Trophy.entries.map { TrophyProgress(it, value(it)) }
     }

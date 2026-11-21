@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -150,8 +151,7 @@ private fun TrophyCard(p: TrophyProgress, isNew: Boolean, modifier: Modifier, on
         ) {
             // The medal inside a ring that fills, clockwise from the top, towards
             // the next tier, in that tier's metal.
-            val from = if (tier == Tier.NONE) 0 else p.trophy.thresholds[tier.ordinal - 1]
-            val fraction = if (next == null) 1f else ((p.value - from).toFloat() / (next - from)).coerceIn(0f, 1f)
+            val fraction = p.fraction
             val ringMetal = metal(if (next == null) tier else Tier.entries[tier.ordinal + 1])!!
             val track = LocalGameColors.current.gaugeTrack
             Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
@@ -177,20 +177,16 @@ private fun TrophyCard(p: TrophyProgress, isNew: Boolean, modifier: Modifier, on
             }
             Text(p.trophy.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Text(
-                if (tier == Tier.NONE) "Not yet" else tier.label,
+                if (tier == Tier.NONE) "Locked" else tier.label,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (next != null) {
-                Text(
-                    "${count(p.value)} / ${count(next)} for ${Tier.entries[tier.ordinal + 1].label}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            } else {
-                Text("Top tier reached", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text(
+                p.progressLine,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -204,15 +200,23 @@ private fun TrophyDetails(p: TrophyProgress, dates: List<String>, onDismiss: () 
         title = { Text(p.trophy.title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(p.trophy.story, style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic)
                 Text("${p.trophy.counts}: ${count(p.value)}", style = MaterialTheme.typography.bodyMedium)
+                p.nextStep?.let { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold) }
                 p.trophy.thresholds.forEachIndexed { i, needed ->
                     val tier = Tier.entries[i + 1]
+                    val earned = dates.getOrNull(i)?.takeIf { p.tier >= tier }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Medal(if (p.tier >= tier) tier else Tier.NONE, size = 28.dp)
                         Spacer(Modifier.width(12.dp))
-                        Text("${tier.label}: ${count(needed)}", Modifier.weight(1f))
-                        dates.getOrNull(i)?.let {
-                            Text(PuzzleDates.label(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(Modifier.weight(1f)) {
+                            Text(tier.label, fontWeight = FontWeight.Bold)
+                            Text(
+                                earned?.let { "Earned ${PuzzleDates.label(it)}" }
+                                    ?: if (p.trophy.streak) "A ${count(needed)}-day streak" else "${count(needed)} ${p.trophy.unit}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
