@@ -10,43 +10,42 @@ enum class Tier(val label: String) {
 }
 
 /**
- * A trophy: its [story] (a line in its spirit, for the details), what it
- * [counts], the [unit] it counts in ("740 more words"), and the value needed
+ * A trophy: its [story] (a line in its spirit, saying what it counts, for the
+ * details), the [unit] it counts in ("740 more words"), and the value needed
  * for each tier, Bronze to Platinum. A [streak] trophy counts a streak's length.
  */
 enum class Trophy(
     val title: String,
     val story: String,
-    val counts: String,
     val unit: String,
     val thresholds: List<Int>,
     val streak: Boolean = false,
 ) {
-    WORDSMITH("Wordsmith", "Words, words, words – found overall", "Words found", "words", listOf(100, 1_000, 5_000, 25_000)),
+    WORDSMITH("Wordsmith", "Words, words, words – found overall", "words", listOf(100, 1_000, 5_000, 25_000)),
     NINE_LETTER(
         "Nine-letter hunter", "Filling the grid – nine-letter words found",
-        "Games where you found the nine-letter word", "nine-letter words", listOf(5, 25, 100, 365),
+        "nine-letter words", listOf(5, 25, 100, 365),
     ),
     REGULAR(
         "Regular", "Same time tomorrow? Dailies played on the day",
-        "Days you played a daily or SMH puzzle on its own day", "days", listOf(7, 30, 100, 365),
+        "days", listOf(7, 30, 100, 365),
     ),
     STREAKER(
         "Streaker", "Don't break the chain! Longest streak played so far",
-        "Your longest streak of days played", "days", listOf(3, 7, 30, 100), streak = true,
+        "days", listOf(3, 7, 30, 100), streak = true,
     ),
     STEADY_HAND(
         "Steady hand", "Longest streak to the first goal – consistently good!",
-        "Your longest streak reaching the first goal", "days", listOf(3, 7, 21, 60), streak = true,
+        "days", listOf(3, 7, 21, 60), streak = true,
     ),
     PERFECTIONIST(
         "Perfectionist", "No word left behind – every word found. Excellent!",
-        "Games with every word found", "games", listOf(1, 5, 25, 100),
+        "games", listOf(1, 5, 25, 100),
     ),
-    COLLECTOR("Collector", "Who doesn't like a bonus (word)?", "Bonus words found", "bonus words", listOf(10, 50, 250, 1_000)),
+    COLLECTOR("Collector", "Who doesn't like a bonus (word)?", "bonus words", listOf(10, 50, 250, 1_000)),
     QUICK_THINKER(
         "Quick thinker", "Good within 5 minutes!",
-        "Daily puzzles reaching Good within 5 minutes", "games", listOf(1, 10, 50, 150),
+        "games", listOf(1, 10, 50, 150),
     ),
     ;
 

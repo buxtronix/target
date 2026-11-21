@@ -201,7 +201,6 @@ private fun TrophyDetails(p: TrophyProgress, dates: List<String>, onDismiss: () 
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(p.trophy.story, style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic)
-                Text("${p.trophy.counts}: ${count(p.value)}", style = MaterialTheme.typography.bodyMedium)
                 p.nextStep?.let { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold) }
                 p.trophy.thresholds.forEachIndexed { i, needed ->
                     val tier = Tier.entries[i + 1]
