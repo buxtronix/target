@@ -98,6 +98,9 @@ private fun count(n: Int) = "%,d".format(n)
 /** Every trophy: its medal, tier and progress to the next. Tap for the thresholds and dates. */
 @Composable
 fun TrophiesScreen(state: TrophyState, onOpened: () -> Unit, onBack: () -> Unit) {
+    // What was new when the screen opened keeps its dot for this visit, though
+    // opening it marks everything as seen.
+    val newOnOpen = remember { state.awards.values.filter { it.tier > it.seen }.map { it.trophy }.toSet() }
     LaunchedEffect(Unit) { onOpened() }
     var details by remember { mutableStateOf<TrophyProgress?>(null) }
     SubScreen("Trophies", onBack) { padding ->
@@ -114,8 +117,7 @@ fun TrophiesScreen(state: TrophyState, onOpened: () -> Unit, onBack: () -> Unit)
                 state.progress.chunked(2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         pair.forEach { p ->
-                            val award = state.awards[p.trophy]
-                            TrophyCard(p, isNew = award != null && award.tier > award.seen, Modifier.weight(1f)) { details = p }
+                            TrophyCard(p, isNew = p.trophy in newOnOpen, Modifier.weight(1f)) { details = p }
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }

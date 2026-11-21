@@ -415,7 +415,10 @@ object Stats {
     /** "Good in 3:05 · Very good in 9:40 · 14:20 in all", or null if the times aren't known. */
     fun timeLine(r: GameRecord): String? {
         val active = r.activeMs ?: return null
-        val goals = r.goalNames.indices.mapNotNull { i -> r.goalMs.getOrNull(i)?.let { "${r.goalNames[i]} in ${formatTime(it)}" } }
-        return (goals + "${formatTime(active)} in all").joinToString(" · ")
+        val times = r.goalNames.indices.mapNotNull { i -> r.goalMs.getOrNull(i)?.let { i to it } }
+        val goals = times.map { (i, ms) -> "${r.goalNames[i]} in ${formatTime(ms)}" }
+        // Ending on the last goal reached: the total would only repeat its time.
+        val total = if (times.lastOrNull()?.second?.let { formatTime(it) == formatTime(active) } == true) null else "${formatTime(active)} in all"
+        return (goals + listOfNotNull(total)).joinToString(" · ")
     }
 }

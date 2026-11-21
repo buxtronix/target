@@ -51,6 +51,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.Brush
 import net.cactii.target.TrophyEvent
 import androidx.compose.runtime.key
@@ -104,6 +106,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.launch
@@ -228,12 +231,15 @@ fun PlayLayout(
     // When the game ends, show every word, found and missed. Let the "Time's up!"
     // or "Every word found!" celebration play first.
     var wasFinished by remember(game.puzzle) { mutableStateOf(game.finished) }
+    val pendingTrophies by rememberUpdatedState(state.trophyEvent)
     LaunchedEffect(game.finished) {
         if (game.finished && !wasFinished) {
             when {
                 flash?.timeUp == true -> delay(2_200)
                 game.complete -> delay(LAND_MS + 2_000L)
             }
+            // A trophy reached by the last word gets its banner before the sheet covers it.
+            snapshotFlow { pendingTrophies }.first { it == null }
             showWords = true
         }
         wasFinished = game.finished

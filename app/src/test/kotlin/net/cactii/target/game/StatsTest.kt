@@ -223,6 +223,9 @@ class StatsTest {
         assertEquals(580_000L, Stats.shareTime(c))
         val none = Stats.record(null, daily(15, found = 2), day, 65_000)!!
         assertEquals("1:05 in all", Stats.timeLine(none))
+        // Finished on reaching a goal: no repeated total.
+        val atGoal = Stats.record(a, daily(15, found = 8), day, 580_000)!!
+        assertEquals("Good in 3:05 · Very good in 9:40", Stats.timeLine(atGoal))
         assertEquals(65_000L, Stats.shareTime(none))
     }
 
