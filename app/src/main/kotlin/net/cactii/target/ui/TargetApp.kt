@@ -38,6 +38,7 @@ private object Routes {
     /** The home screen, titled "Target". */
     const val LOBBY = "lobby"
     const val OPTIONS = "options"
+    const val TROPHIES = "trophies"
     const val DEFINE = "define/{word}"
     fun define(word: String) = "define/$word"
 }
@@ -156,6 +157,7 @@ fun TargetApp(vm: GameViewModel) {
                     lobby = { nav.toLobby() },
                     keep = vm::setCurrentLocked,
                     elapsed = elapsed,
+                    trophyShown = vm::trophyShown,
                     options = { nav.navigate(Routes.OPTIONS) },
                     help = { showHelp = true },
                     define = { nav.navigate(Routes.define(it)) },
@@ -171,6 +173,7 @@ fun TargetApp(vm: GameViewModel) {
             val targetDaily by vm.targetDaily.collectAsStateWithLifecycle()
             val kept by vm.kept.collectAsStateWithLifecycle()
             val streaks by vm.streaks.collectAsStateWithLifecycle()
+            val trophies by vm.trophies.collectAsStateWithLifecycle()
             LobbyScreen(
                 settings,
                 current = state.game.takeIf { !state.loading },
@@ -180,9 +183,16 @@ fun TargetApp(vm: GameViewModel) {
                 dailyDays = targetDaily,
                 kept = kept,
                 streaks = streaks,
+                trophies = trophies,
+                lobbyTrophies = state.lobbyTrophies,
+                onLobbyTrophiesShown = vm::lobbyTrophiesShown,
+                onTrophies = { nav.navigate(Routes.TROPHIES) },
                 message = state.message,
                 onMessageShown = vm::messageShown,
-                onRefresh = { vm.refreshDaily(); vm.refreshTargetDaily(); vm.refreshKept(); vm.refreshStreaks(announce = true) },
+                onRefresh = {
+                    vm.refreshDaily(); vm.refreshTargetDaily(); vm.refreshKept()
+                    vm.refreshStreaks(announce = true); vm.checkTrophies(inGame = false)
+                },
                 onContinue = { nav.toGame() },
                 onTimed = vm.settings::setTimedGame,
                 onStart = { d, timed -> vm.newGame(d, timed); nav.toGame() },
@@ -198,6 +208,10 @@ fun TargetApp(vm: GameViewModel) {
                 onOptions = { nav.navigate(Routes.OPTIONS) },
                 onHelp = { showHelp = true },
             )
+        }
+        composable(Routes.TROPHIES) {
+            val trophies by vm.trophies.collectAsStateWithLifecycle()
+            TrophiesScreen(trophies, onOpened = vm::trophiesSeen, onBack = { nav.back() })
         }
         composable(Routes.OPTIONS) {
             OptionsScreen(

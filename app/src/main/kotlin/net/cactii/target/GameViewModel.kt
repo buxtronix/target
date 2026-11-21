@@ -19,6 +19,7 @@ import net.cactii.target.data.DailyFetch
 import net.cactii.target.data.DailyStore
 import net.cactii.target.data.SmhClient
 import net.cactii.target.data.StatsStore
+import net.cactii.target.data.TrophyStore
 import net.cactii.target.data.SaveStore
 import net.cactii.target.data.KeptGame
 import net.cactii.target.game.GameRecord
@@ -36,6 +37,11 @@ import net.cactii.target.game.Stats
 import net.cactii.target.game.StreakLevel
 import net.cactii.target.game.StreakSummary
 import net.cactii.target.game.Streaks
+import net.cactii.target.game.Tier
+import net.cactii.target.game.Trophies
+import net.cactii.target.game.Trophy
+import net.cactii.target.game.TrophyAward
+import net.cactii.target.game.TrophyProgress
 import net.cactii.target.game.StatsSummary
 import net.cactii.target.game.SubmitResult
 import net.cactii.target.game.Target
@@ -82,6 +88,10 @@ data class GameUiState(
     val message: String? = null,
     /** The kept file the current game belongs to (see [SaveStore]); null for daily and newspaper puzzles. */
     val home: String? = null,
+    /** Trophy tiers reached by the last word, for the game screen to celebrate. */
+    val trophyEvent: TrophyEvent? = null,
+    /** Trophy tiers reached outside a game (e.g. from history), for the lobby to announce. */
+    val lobbyTrophies: TrophyEvent? = null,
     /** The current game's stats record, once it has one (for its times). */
     val record: GameRecord? = null,
     /**
@@ -97,6 +107,18 @@ data class GameUiState(
         get() = game?.let { g -> selection.map { g.puzzle.letters[it] }.joinToString("") } ?: ""
 
     val playing: Boolean get() = game != null && !game.finished
+}
+
+/** A trophy tier just reached, to celebrate. */
+data class TrophyUnlock(val trophy: Trophy, val tier: Tier)
+
+/** New trophy tiers to celebrate, with an [id] so each set is shown once. */
+data class TrophyEvent(val unlocks: List<TrophyUnlock>, val id: Long = SystemClock.uptimeMillis())
+
+/** Every trophy's progress, and what's been awarded and seen. */
+data class TrophyState(val progress: List<TrophyProgress> = emptyList(), val awards: Map<Trophy, TrophyAward> = emptyMap()) {
+    /** A tier has been awarded that the player hasn't seen on the trophy screen. */
+    val hasNew: Boolean get() = awards.values.any { it.tier > it.seen }
 }
 
 /** One day of the newspaper puzzle and the player's progress on it, if started. */
@@ -118,6 +140,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val dailyStore = DailyStore(app.filesDir, "daily")
     private val targetDailyStore = DailyStore(app.filesDir, "target_daily")
     private val stats = StatsStore(app.filesDir)
+    private val trophyStore = TrophyStore(app.filesDir)
     private val wordFiles = AndroidWordFiles(app)
     private val pools = DailyPools(wordFiles)
     private var dictionary: Dictionary? = null
@@ -144,6 +167,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val _streaks = MutableStateFlow<Map<GameKind, StreakSummary>>(emptyMap())
     /** Daily and newspaper puzzle streaks, as of today. */
     val streaks: StateFlow<Map<GameKind, StreakSummary>> = _streaks.asStateFlow()
+
+    private val _trophies = MutableStateFlow(TrophyState())
+    val trophies: StateFlow<TrophyState> = _trophies.asStateFlow()
 
     private val _elapsed = MutableStateFlow(0L)
     /**
@@ -300,6 +326,46 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 settings.shieldNotices = settings.shieldNotices + note
                 _state.update { it.copy(message = "A shield kept your ${summary.levels.first().current}-day $name streak going.") }
             }
+        }
+    }
+
+    /**
+     * Works out the trophies and awards any new tiers. From a game they're
+     * celebrated on the game screen; otherwise (the lobby, [inGame] false)
+     * they're announced there.
+     */
+    fun checkTrophies(inGame: Boolean) {
+        viewModelScope.launch {
+            val today = DailyPuzzles.today()
+            val (progress, unlocks, awards) = withContext(saveDispatcher) {
+                val all = stats.all()
+                val streaks = listOf(
+                    Streaks.summary(all.filter { it.kind == GameKind.DAILY }, today, DAILY_GOALS),
+                    Streaks.summary(all.filter { it.kind == GameKind.SMH }, today, SMH_GOALS),
+                )
+                val progress = Trophies.progress(all, streaks)
+                val unlocks = Trophies.newTiers(progress, trophyStore.all().mapValues { it.value.tier })
+                for ((trophy, tier) in unlocks) trophyStore.award(trophy, tier, today)
+                Triple(progress, unlocks, trophyStore.all())
+            }
+            _trophies.value = TrophyState(progress, awards)
+            if (unlocks.isEmpty()) return@launch
+            val event = TrophyEvent(unlocks.map { (t, tier) -> TrophyUnlock(t, tier) })
+            _state.update { if (inGame && gameVisible) it.copy(trophyEvent = event) else it.copy(lobbyTrophies = event) }
+        }
+    }
+
+    /** The game screen has celebrated [id]'s trophies. */
+    fun trophyShown(id: Long) = _state.update { if (it.trophyEvent?.id == id) it.copy(trophyEvent = null) else it }
+
+    /** The lobby has announced its trophies. */
+    fun lobbyTrophiesShown() = _state.update { it.copy(lobbyTrophies = null) }
+
+    /** The trophy screen is open: every tier so far has been seen. */
+    fun trophiesSeen() {
+        viewModelScope.launch {
+            val awards = withContext(saveDispatcher) { trophyStore.markSeen(); trophyStore.all() }
+            _trophies.update { it.copy(awards = awards) }
         }
     }
 
@@ -649,6 +715,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             if (saves.home == null) saveDayCopy(game)
             val record = stats.update(game, time)
             if (!game.puzzle.isRandom) refreshStreaks()
+            checkTrophies(inGame = true)
             // The word sheet shows the record's times once the game is finished.
             if (record != null) _state.update { s -> if (s.game?.puzzle?.let(Stats::key) == record.key) s.copy(record = record) else s }
         }

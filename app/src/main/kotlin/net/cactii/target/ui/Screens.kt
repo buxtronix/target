@@ -13,6 +13,11 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.foundation.background
+import net.cactii.target.TrophyState
+import net.cactii.target.TrophyEvent
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
+import androidx.compose.material.icons.filled.EmojiEvents
 import net.cactii.target.game.DailyPuzzles
 import net.cactii.target.game.StreakSummary
 import net.cactii.target.game.StreakLevel
@@ -233,6 +238,11 @@ fun LobbyScreen(
     dailyDays: List<TargetDailyDay>,
     kept: List<KeptGame>,
     streaks: Map<GameKind, StreakSummary>,
+    trophies: TrophyState,
+    /** Trophy tiers reached outside a game, to announce. */
+    lobbyTrophies: TrophyEvent?,
+    onLobbyTrophiesShown: () -> Unit,
+    onTrophies: () -> Unit,
     message: String?,
     onMessageShown: () -> Unit,
     onRefresh: () -> Unit,
@@ -288,6 +298,12 @@ fun LobbyScreen(
     SubScreen(
         "Target", onBack = null, snackbar = snackbar,
         actions = {
+            // Trophies, with a dot while there's a tier not yet seen.
+            IconButton(onClick = onTrophies) {
+                BadgedBox(badge = { if (trophies.hasNew) Badge() }) {
+                    Icon(Icons.Default.EmojiEvents, contentDescription = if (trophies.hasNew) "Trophies, new" else "Trophies")
+                }
+            }
             IconButton(onClick = onHelp) { Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "How to play") }
             IconButton(onClick = onOptions) { Icon(Icons.Default.Settings, contentDescription = "Options") }
         },
@@ -439,6 +455,9 @@ fun LobbyScreen(
     }
     restart?.let { (game, go) ->
         RestartDialog(game, onConfirm = { restart = null; go() }, onDismiss = { restart = null })
+    }
+    lobbyTrophies?.let { e ->
+        TrophyDialog(e, onSee = { onLobbyTrophiesShown(); onTrophies() }, onDismiss = onLobbyTrophiesShown)
     }
 }
 

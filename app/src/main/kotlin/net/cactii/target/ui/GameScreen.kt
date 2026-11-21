@@ -104,6 +104,8 @@ class GameActions(
     val keep: (Boolean) -> Unit,
     /** The game's active time; read only where it's shown, as it changes often. */
     val elapsed: State<Long>,
+    /** The game screen has celebrated a trophy event (by id). */
+    val trophyShown: (Long) -> Unit,
     val options: () -> Unit,
     val help: () -> Unit,
     val define: (String) -> Unit,
@@ -298,7 +300,8 @@ fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit
                     HelpSection("Your games") {
                         "The home screen's Your games tab has the past week's daily and SMH puzzles, " +
                             "and your 5 most recently played unfinished random puzzles. Lock a random game " +
-                            "to keep it until you delete it, finished or not. The Stats tab has your stats."
+                            "to keep it until you delete it, finished or not. The Stats tab has your stats, and " +
+                            "the trophy icon at the top shows the trophies you've earned: Bronze, Silver, Gold and Platinum."
                     }
                     HelpSection("Privacy") {
                         "This app doesn't collect or send any personal data. It downloads SMH puzzles from " +

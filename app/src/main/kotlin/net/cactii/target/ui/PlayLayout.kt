@@ -51,6 +51,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Brush
+import net.cactii.target.TrophyEvent
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.DisposableEffect
@@ -102,6 +104,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.launch
 import net.cactii.target.Flash
 import net.cactii.target.GameUiState
@@ -373,7 +377,7 @@ fun PlayLayout(
         }
 
         // Animations drawn over the whole game.
-        Effects(flash, targets, game.correctCount, anchors)
+        Effects(flash, targets, game.correctCount, anchors, state.trophyEvent, actions.trophyShown)
     }
 
     if (showWords) {
@@ -966,7 +970,14 @@ private fun RoundButton(
 // ---- Effects over the game ----
 
 @Composable
-private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: Anchors) {
+private fun Effects(
+    flash: Flash?,
+    targets: List<Target>,
+    count: Int,
+    anchors: Anchors,
+    trophyEvent: TrophyEvent?,
+    onTrophyShown: (Long) -> Unit,
+) {
     val density = LocalDensity.current
     Box(Modifier.fillMaxSize()) {
         // A correct word pops up from the word line, holds a moment, then
@@ -1116,7 +1127,12 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
         // Each celebration plays out in full, even if another word is submitted
         // meanwhile; cut short, it would leave its banner on screen.
         val celebrations = rememberCoroutineScope()
-        suspend fun celebrate(f: Flash) {
+        // One banner at a time: a trophy waits for the goal banner before it.
+        val bannerQueue = remember { Mutex() }
+        // A trophy banner's metal; null for the others.
+        var bannerMetal by remember { mutableStateOf<Metal?>(null) }
+        suspend fun celebrate(f: Flash) = bannerQueue.withLock {
+            bannerMetal = null
             if (f.timeUp) {
                 bannerKind = Flash.Kind.BAD
                 bannerText = "Time's up!"
@@ -1185,6 +1201,31 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
             val f = flash ?: return@LaunchedEffect
             celebrations.launch { celebrate(f) }
         }
+        // A trophy tier reached: its own banner in the metal, with matching confetti.
+        LaunchedEffect(trophyEvent?.id) {
+            val e = trophyEvent ?: return@LaunchedEffect
+            celebrations.launch {
+                // Let the word land first, if nothing else is showing.
+                delay(LAND_MS.toLong())
+                for (u in e.unlocks) {
+                    bannerQueue.withLock {
+                        val m = metal(u.tier) ?: return@withLock
+                        val (title, name) = trophyBannerText(u.trophy, u.tier)
+                        val id = e.id * 16 + u.trophy.ordinal
+                        bannerMetal = m
+                        bannerText = title
+                        bannerSub = name
+                        banner = title to id
+                        bursts += Burst(anchors.word - anchors.origin, big = true, id = -id, colors = m.confetti)
+                        delay(2600)
+                        if (banner?.second == id) banner = null
+                        // Give the fade a moment before another banner.
+                        delay(400)
+                    }
+                }
+                onTrophyShown(e.id)
+            }
+        }
         bursts.toList().forEach { b -> key(b.id) { Confetti(b) { bursts.remove(b) } } }
         // The banner covers the word line, which is empty once the word has flown off.
         val bannerCentre = anchors.word - anchors.origin
@@ -1204,23 +1245,34 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
                 exit = fadeOut(tween(400)),
             ) {
                 val colors = LocalGameColors.current
+                val metalNow = bannerMetal
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = when (bannerKind) {
-                        Flash.Kind.BAD -> colors.bad
-                        Flash.Kind.BONUS -> colors.bonusFill
+                    color = when {
+                        metalNow != null -> Color.Transparent
+                        bannerKind == Flash.Kind.BAD -> colors.bad
+                        bannerKind == Flash.Kind.BONUS -> colors.bonusFill
                         else -> colors.good
                     },
-                    contentColor = when (bannerKind) {
-                        Flash.Kind.BAD -> colors.onBad
-                        Flash.Kind.BONUS -> colors.onBonusFill
+                    contentColor = when {
+                        metalNow != null -> metalNow.on
+                        bannerKind == Flash.Kind.BAD -> colors.onBad
+                        bannerKind == Flash.Kind.BONUS -> colors.onBonusFill
                         else -> colors.onGood
                     },
                     shadowElevation = 8.dp,
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .then(
+                                if (metalNow != null) {
+                                    Modifier.background(Brush.linearGradient(listOf(metalNow.light, metalNow.dark, metalNow.light)))
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(horizontal = 24.dp, vertical = 12.dp),
                     ) {
                         Text(
                             bannerText,
@@ -1239,7 +1291,7 @@ private fun Effects(flash: Flash?, targets: List<Target>, count: Int, anchors: A
     }
 }
 
-private class Burst(val origin: Offset, val big: Boolean, val id: Long)
+private class Burst(val origin: Offset, val big: Boolean, val id: Long, val colors: List<Color>? = null)
 
 private class Particle(
     val angle: Float, val speed: Float, val spin: Float, val color: Color, val w: Float, val h: Float,
@@ -1249,7 +1301,7 @@ private class Particle(
 /** A short burst of confetti from [burst]'s origin, falling under gravity. */
 @Composable
 private fun Confetti(burst: Burst, onDone: () -> Unit) {
-    val palette = LocalGameColors.current.confetti
+    val palette = burst.colors ?: LocalGameColors.current.confetti
     val particles = remember(burst.id, palette) {
         val r = Random(burst.id)
         List(if (burst.big) 90 else 45) {
