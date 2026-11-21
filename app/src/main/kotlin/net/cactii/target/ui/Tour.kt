@@ -84,6 +84,8 @@ enum class TourStep(
         "The buttons",
         "Shuffle the grid, delete letters from your word, and submit your word.",
     ),
+    WORDS("Your words", "The words you find go here. Tap to see them all. Then tap a word to see its definition."),
+    LENGTHS("Word lengths", "These show how many words there are of each length. They fill up as you find them."),
     GOALS("Goals", "Each ring fills up as you find words. Fill the last ring by finding every word."),
     BONUS(
         "Bonus words",
@@ -91,8 +93,6 @@ enum class TourStep(
             "Bonus words don't count towards goals.",
         sharesTargetOf = GOALS,
     ),
-    LENGTHS("Word lengths", "These show how many words there are of each length. They fill up as you find them."),
-    WORDS("Your words", "The words you find go here. Tap to see them all. Then tap a word to see its definition."),
     TIMER("The clock", "Each word you find adds time. The game ends when the time runs out."),
     FINISH("Finish", "Tap the flag when you are done. You'll see the words you missed."),
     MENU("Menu", "Options and help are here. For a random puzzle, you can also keep the game until you delete it."),
