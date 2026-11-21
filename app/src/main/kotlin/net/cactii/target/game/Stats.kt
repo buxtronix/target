@@ -101,18 +101,10 @@ data class BandStats(
     val firstGoal: GoalTime? = null,
 )
 
-/** Records across every kind of game. */
-data class Records(
-    val wordsFound: Int,
-    val nineLetterWords: Int,
-    val bonusWords: Int,
-)
-
 data class StatsSummary(
     val daily: KindStats,
     val smh: KindStats,
     val random: List<BandStats>,
-    val records: Records,
     /** The earliest date recorded, or null with nothing recorded. */
     val since: String?,
     val dailyStreaks: StreakSummary? = null,
@@ -351,11 +343,6 @@ object Stats {
                     firstGoal = goalTime(band, 0, "Good"),
                 )
             },
-            records = Records(
-                wordsFound = records.sumOf { it.found },
-                nineLetterWords = records.count { it.nineLetter },
-                bonusWords = records.sumOf { it.bonus },
-            ),
             since = dates.minOrNull(),
         )
     }

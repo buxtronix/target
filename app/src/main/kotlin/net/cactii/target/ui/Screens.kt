@@ -737,7 +737,7 @@ private fun recordName(r: GameRecord): String = when (r.kind) {
     GameKind.RANDOM -> "Random"
 }
 
-/** Stats for each kind of puzzle, and records across them all; null while loading. */
+/** Stats for each kind of puzzle; null while loading. (Totals across games are on the trophies.) */
 @Composable
 private fun StatsContent(s: StatsSummary?) {
     if (s == null) {
@@ -752,14 +752,6 @@ private fun StatsContent(s: StatsSummary?) {
     KindStatsCard("Daily puzzle", s.daily, s.dailyStreaks)
     KindStatsCard(SmhPuzzle.SOURCE_NAME, s.smh, s.smhStreaks)
     RandomStatsCard(s.random)
-    Card(colors = cardColors(), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Records", style = MaterialTheme.typography.titleMedium)
-            StatLine("Words found", s.records.wordsFound.toString())
-            StatLine("Nine-letter words found", s.records.nineLetterWords.toString())
-            StatLine("Bonus words found", s.records.bonusWords.toString())
-        }
-    }
     Text(
         "A game counts once you've found a word. A restarted puzzle counts only its first attempt. " +
             "Times are active play: only while the game is on screen.",
