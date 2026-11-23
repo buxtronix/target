@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ shows a splash screen first, in these colours. -->
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window</item>
+        <item name="android:windowSplashScreenBackground">@color/window</item>
+    </style>
+    <style name="Launch.Newspaper" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_newspaper</item>
+        <item name="android:windowSplashScreenBackground">@color/window_newspaper</item>
+    </style>
+    <style name="Launch.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_light</item>
+        <item name="android:windowSplashScreenBackground">@color/window_light</item>
+    </style>
+    <style name="Launch.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/window_dark</item>
+        <item name="android:windowSplashScreenBackground">@color/window_dark</item>
+    </style>
+</resources>

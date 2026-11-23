@@ -3,5 +3,6 @@
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/window</item>
     </style>
-    <color name="window">#1B1A18</color>
+    <!-- The Dark theme's background (ui/Theme.kt). -->
+    <color name="window">#121418</color>
 </resources>

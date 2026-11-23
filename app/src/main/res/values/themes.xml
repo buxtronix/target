@@ -1,8 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Window theme only; everything on screen is drawn by Compose. -->
+    <!-- Window theme only; everything on screen is drawn by Compose. Before the
+         app has started, Android shows this window: Newspaper's paper, or
+         Dark's background when the phone is in dark mode (values-night). -->
     <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/window</item>
     </style>
-    <color name="window">#EFEBE2</color>
+    <color name="window">#F2ECDF</color>
+
+    <!-- One per app theme, for the window and (Android 13+) the splash screen
+         of the next launch, so the theme chosen in the app shows from the
+         start. Must match the themes' backgrounds in ui/Theme.kt. -->
+    <style name="Launch.Newspaper" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_newspaper</item>
+    </style>
+    <style name="Launch.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_light</item>
+    </style>
+    <style name="Launch.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/window_dark</item>
+    </style>
+    <color name="window_newspaper">#F2ECDF</color>
+    <color name="window_light">#F6F7F9</color>
+    <color name="window_dark">#121418</color>
 </resources>
