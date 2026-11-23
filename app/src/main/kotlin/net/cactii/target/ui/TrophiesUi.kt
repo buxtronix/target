@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -108,9 +109,15 @@ fun TrophiesScreen(state: TrophyState, onOpened: () -> Unit, onBack: () -> Unit)
     LaunchedEffect(Unit) { onOpened() }
     var details by remember { mutableStateOf<TrophyProgress?>(null) }
     SubScreen("Trophies", onBack) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+        // Two columns on a phone; wider screens (tablets, landscape) get three or four.
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            val columns = when {
+                maxWidth >= 840.dp -> 4
+                maxWidth >= 600.dp -> 3
+                else -> 2
+            }
             Column(
-                Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                Modifier.widthIn(max = 220.dp * columns).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
@@ -118,12 +125,12 @@ fun TrophiesScreen(state: TrophyState, onOpened: () -> Unit, onBack: () -> Unit)
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                state.progress.chunked(2).forEach { pair ->
+                state.progress.chunked(columns).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        pair.forEach { p ->
+                        row.forEach { p ->
                             TrophyCard(p, isNew = p.trophy in newOnOpen, Modifier.weight(1f)) { details = p }
                         }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
