@@ -221,6 +221,7 @@ fun TargetApp(vm: GameViewModel) {
                 onKeepScreen = vm.settings::setKeepScreen,
                 onShowElapsed = vm.settings::setShowElapsed,
                 onShareTime = vm.settings::setShareTime,
+                onSmhEnabled = vm.settings::setSmhEnabled,
                 onSounds = vm.settings::setSounds,
                 onHaptics = vm.settings::setHaptics,
                 onLengthHints = vm.settings::setLengthHints,

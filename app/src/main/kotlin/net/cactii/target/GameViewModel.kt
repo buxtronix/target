@@ -310,6 +310,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             _streaks.value = result
             if (!announce) return@launch
             for ((kind, summary) in result) {
+                if (kind == GameKind.SMH && !settings.settings.value.smhEnabled) continue
                 val name = if (kind == GameKind.DAILY) "Daily" else "SMH"
                 // Earned today: today's play completed another run of days.
                 val earned = summary.playedToday && summary.run > 0 && summary.run % Streaks.SHIELD_DAYS == 0 && summary.shields > 0

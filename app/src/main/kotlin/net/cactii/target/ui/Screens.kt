@@ -338,8 +338,10 @@ fun LobbyScreen(
                 Card(colors = cardColors(), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(vertical = 4.dp)) {
                         val today = dailyDays.firstOrNull()
-                        val latest = smhDays.firstOrNull()
-                        if (today == null || latest == null) CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
+                        val latest = smhDays.firstOrNull()?.takeIf { settings.smhEnabled }
+                        if (today == null || (settings.smhEnabled && latest == null)) {
+                            CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
+                        }
                         today?.let { day ->
                             TargetDailyRow(
                                 day, today = true, current = currentIsDay && day.id.source == current?.puzzle?.source,
@@ -401,17 +403,19 @@ fun LobbyScreen(
                         }
                     }
                 }
-                SectionHeading(SmhPuzzle.SOURCE_NAME)
-                Card(colors = cardColors(), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(vertical = 8.dp)) {
-                        if (smhDays.isEmpty()) CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
-                        smhDays.forEachIndexed { i, day ->
-                            DailyRow(
-                                day, latest = i == 0, button = false,
-                                streak = streaks[GameKind.SMH]?.takeIf { day.date == todayDate },
-                                current = currentIsDay && day.date == current?.puzzle?.date,
-                                onRestart = day.game?.takeIf { it.started }?.let { g -> { restart = g to { onRestartSmh(day.date) } } },
-                            ) { onPlaySmh(day.date) }
+                if (settings.smhEnabled) {
+                    SectionHeading(SmhPuzzle.SOURCE_NAME)
+                    Card(colors = cardColors(), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(vertical = 8.dp)) {
+                            if (smhDays.isEmpty()) CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
+                            smhDays.forEachIndexed { i, day ->
+                                DailyRow(
+                                    day, latest = i == 0, button = false,
+                                    streak = streaks[GameKind.SMH]?.takeIf { day.date == todayDate },
+                                    current = currentIsDay && day.date == current?.puzzle?.date,
+                                    onRestart = day.game?.takeIf { it.started }?.let { g -> { restart = g to { onRestartSmh(day.date) } } },
+                                ) { onPlaySmh(day.date) }
+                            }
                         }
                     }
                 }
@@ -440,7 +444,7 @@ fun LobbyScreen(
             LobbyTab.STATS -> {
                 // Loaded each time the tab opens, so it includes the latest games.
                 val summary by produceState<StatsSummary?>(null) { value = loadStats() }
-                CenteredColumn(padding) { StatsContent(summary) }
+                CenteredColumn(padding) { StatsContent(summary, showSmh = settings.smhEnabled) }
             }
         }
     }
@@ -739,7 +743,7 @@ private fun recordName(r: GameRecord): String = when (r.kind) {
 
 /** Stats for each kind of puzzle; null while loading. (Totals across games are on the trophies.) */
 @Composable
-private fun StatsContent(s: StatsSummary?) {
+private fun StatsContent(s: StatsSummary?, showSmh: Boolean) {
     if (s == null) {
         CircularProgressIndicator(Modifier.padding(16.dp))
         return
@@ -750,7 +754,7 @@ private fun StatsContent(s: StatsSummary?) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     KindStatsCard("Daily puzzle", s.daily, s.dailyStreaks)
-    KindStatsCard(SmhPuzzle.SOURCE_NAME, s.smh, s.smhStreaks)
+    if (showSmh) KindStatsCard(SmhPuzzle.SOURCE_NAME, s.smh, s.smhStreaks)
     RandomStatsCard(s.random)
     Text(
         "A game counts once you've found a word. A restarted puzzle counts only its first attempt. " +
@@ -1012,6 +1016,7 @@ fun OptionsScreen(
     onKeepScreen: (KeepScreen) -> Unit,
     onShowElapsed: (Boolean) -> Unit,
     onShareTime: (Boolean) -> Unit,
+    onSmhEnabled: (Boolean) -> Unit,
     onSounds: (Boolean) -> Unit,
     onHaptics: (Boolean) -> Unit,
     onLengthHints: (Boolean) -> Unit,
@@ -1047,6 +1052,12 @@ fun OptionsScreen(
                 )
                 SwitchItem("Show elapsed time", "A clock counting up on untimed games", settings.showElapsed, onShowElapsed)
                 SwitchItem("Time in shared results", "e.g. \"Very good in 9:40\"", settings.shareTime, onShareTime)
+                SwitchItem(
+                    SmhPuzzle.SOURCE_NAME,
+                    "Also offer the Sydney Morning Herald's daily puzzle, downloaded from smh.com.au. " +
+                        "Not affiliated with the SMH, which may need a subscription.",
+                    settings.smhEnabled, onSmhEnabled,
+                )
                 SwitchItem("Sounds", "Click when tapping letters and buttons", settings.sounds, onSounds)
                 SwitchItem("Vibration", "Buzz for letters, words and goals", settings.haptics, onHaptics)
                 SwitchItem("Words by length", "Show how many words of each length there are to find", settings.lengthHints, onLengthHints)

@@ -42,6 +42,8 @@ data class Settings(
     val showElapsed: Boolean = false,
     /** Add the time to shared results. */
     val shareTime: Boolean = false,
+    /** Offer the SMH Target Time puzzle (downloaded from smh.com.au). Opt-in. */
+    val smhEnabled: Boolean = false,
     val sounds: Boolean = true,
     /** Vibrate on taps, submissions and goals. */
     val haptics: Boolean = true,
@@ -61,6 +63,13 @@ data class Settings(
  * existing choices carry over on upgrade.
  */
 class SettingsStore(context: Context) {
+    /**
+     * Whether this phone already has SMH games, from before the puzzle was
+     * opt-in: the SMH setting then starts on, so it doesn't vanish on update.
+     */
+    private val hasSmhGames: Boolean =
+        java.io.File(context.filesDir, "daily").list()?.any { !it.endsWith(".tmp") } == true
+
     private val prefs: SharedPreferences =
         context.getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE)
 
@@ -76,6 +85,7 @@ class SettingsStore(context: Context) {
             keepScreen = readKeepScreen(),
             showElapsed = prefs.getBoolean("show_elapsed", false),
             shareTime = prefs.getBoolean("share_time", false),
+            smhEnabled = prefs.getBoolean("smh_enabled", hasSmhGames),
             sounds = prefs.getBoolean("sounds", true),
             haptics = prefs.getBoolean("haptics", true),
             lengthHints = prefs.getBoolean("length_hints", true),
@@ -110,6 +120,7 @@ class SettingsStore(context: Context) {
     }
     fun setShowElapsed(on: Boolean) = edit { putBoolean("show_elapsed", on) }
     fun setShareTime(on: Boolean) = edit { putBoolean("share_time", on) }
+    fun setSmhEnabled(on: Boolean) = edit { putBoolean("smh_enabled", on) }
     fun setSounds(on: Boolean) = edit { putBoolean("sounds", on) }
     fun setHaptics(on: Boolean) = edit { putBoolean("haptics", on) }
     fun setLengthHints(on: Boolean) = edit { putBoolean("length_hints", on) }

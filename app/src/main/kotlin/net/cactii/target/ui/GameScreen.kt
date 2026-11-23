@@ -294,8 +294,9 @@ fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit
                     HelpSection("Game types") {
                         "Daily puzzle: a new puzzle every day, the same for everyone.\n\n" +
                             "Random puzzle: choose how many words to find. You can play against the clock.\n\n" +
-                            "SMH Target Time: the Sydney Morning Herald's puzzle, downloaded from smh.com.au. " +
-                            "It uses the paper's own word list and goals."
+                            "SMH Target Time (switch it on in Options): the Sydney Morning Herald's puzzle, " +
+                            "downloaded from smh.com.au. It uses the paper's own word list and goals. " +
+                            "Target isn't affiliated with the SMH."
                     }
                     HelpSection("Your games") {
                         "The home screen's Your games tab has the past week's daily and SMH puzzles, " +
@@ -352,11 +353,16 @@ private fun HelpSection(title: String, body: () -> String) {
 }
 
 private val CHANGES = listOf(
-    "v2.0" to "Rebuilt for modern Android: new look, dark mode, landscape and tablet layouts, and a proper menu bar. " +
-        "The SMH Target Time puzzle is back: play the latest one or any from the past week. " +
-        "New, larger word list that leaves out plurals properly. " +
-        "A daily puzzle, the same for everyone. Rarer words count as bonus words. " +
-        "A home screen with your games: unfinished games are kept for you, and you can lock one to keep it.",
+    "v2.0" to "Rebuilt from the ground up for modern Android.\n" +
+        "• A daily puzzle, the same for everyone, with the past week to catch up on.\n" +
+        "• A home screen: carry on with your game, start another, or go back to an earlier one. " +
+        "Unfinished games are kept for you, and you can lock one to keep it.\n" +
+        "• Stats for each kind of puzzle, including your times to each goal.\n" +
+        "• Streaks for playing every day, with shields that cover a missed day.\n" +
+        "• Trophies to earn: Bronze, Silver, Gold and Platinum.\n" +
+        "• Three themes (Newspaper, Light and Dark), landscape and tablet layouts, and a new icon.\n" +
+        "• A new, larger word list. Rarer words count as bonus words.\n" +
+        "• The SMH Target Time puzzle can be switched on in Options.",
     "v1.60" to "Updated for current Android versions. Shuffled grids are saved, definition lookups retry when a dictionary server is down.",
     "v1.59" to "Tablet issues fixed.",
     "v1.58" to "Layout improvements, restored menu access, grid shuffle.",
