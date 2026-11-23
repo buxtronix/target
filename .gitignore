@@ -9,3 +9,9 @@ import-summary.txt
 
 # Private notes, kept out of git
 MARKET_RESEARCH.md
+
+# Play Store listing drafts and assets, kept out of git
+play-store/
+
+# Python caches
+__pycache__/
