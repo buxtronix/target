@@ -6,3 +6,7 @@ local.properties
 app/release/
 import-summary.txt
 .kotlin/
+
+# Signing keys: never commit these
+*.jks
+*.keystore
