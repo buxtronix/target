@@ -15,3 +15,7 @@ play-store/
 
 # Python caches
 __pycache__/
+
+# Signing keys: never commit these
+*.jks
+*.keystore

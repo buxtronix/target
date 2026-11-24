@@ -3,6 +3,16 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'
 }
 
+// Release signing. The keystore and passwords never go in this repo: they come
+// from ~/.gradle/gradle.properties or environment variables of the same names:
+//   TARGET_KEYSTORE=/path/to/target.keystore
+//   TARGET_KEY_ALIAS=the key's alias
+//   TARGET_KEYSTORE_PASSWORD=...
+//   TARGET_KEY_PASSWORD=...   (optional; defaults to the keystore password)
+// Without TARGET_KEYSTORE, release builds are left unsigned, as before.
+def signingValue = { String name -> findProperty(name) ?: System.getenv(name) }
+def releaseKeystore = signingValue('TARGET_KEYSTORE')
+
 android {
     namespace 'net.cactii.target'
     compileSdk 37
@@ -15,8 +25,20 @@ android {
         versionName "2.0"
     }
 
+    signingConfigs {
+        if (releaseKeystore) {
+            release {
+                storeFile file(releaseKeystore)
+                storePassword signingValue('TARGET_KEYSTORE_PASSWORD')
+                keyAlias signingValue('TARGET_KEY_ALIAS')
+                keyPassword signingValue('TARGET_KEY_PASSWORD') ?: signingValue('TARGET_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (releaseKeystore) signingConfig signingConfigs.release
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
