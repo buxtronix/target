@@ -77,6 +77,7 @@ fun TargetApp(vm: GameViewModel) {
     // if it was left from an unfinished game, otherwise the lobby.
     var start by rememberSaveable { mutableStateOf<String?>(null) }
     var tourOpen by rememberSaveable { mutableStateOf(false) }
+    var lobbyTourOpen by rememberSaveable { mutableStateOf(false) }
 
     val packageInfo = remember { context.packageManager.getPackageInfo(context.packageName, 0) }
     // Show what's new once after an update, but not on a fresh install: a new
@@ -169,6 +170,11 @@ fun TargetApp(vm: GameViewModel) {
         }
         composable(Routes.LOBBY) {
             LaunchedEffect(Unit) { vm.settings.lastScreen = SettingsStore.SCREEN_LOBBY }
+            // First time in the lobby (a fresh install, or the update that brought
+            // it): a short tour, once What's new is out of the way.
+            LaunchedEffect(settings.lobbyTourSeen, showChanges) {
+                if (!settings.lobbyTourSeen && !showChanges) lobbyTourOpen = true
+            }
             val daily by vm.daily.collectAsStateWithLifecycle()
             val targetDaily by vm.targetDaily.collectAsStateWithLifecycle()
             val kept by vm.kept.collectAsStateWithLifecycle()
@@ -207,6 +213,8 @@ fun TargetApp(vm: GameViewModel) {
                 loadStats = vm::statsSummary,
                 onOptions = { nav.navigate(Routes.OPTIONS) },
                 onHelp = { showHelp = true },
+                showTour = lobbyTourOpen,
+                onTourDone = { lobbyTourOpen = false; vm.settings.setLobbyTourSeen(true) },
             )
         }
         composable(Routes.TROPHIES) {
@@ -241,7 +249,18 @@ fun TargetApp(vm: GameViewModel) {
             onChanges = { showHelp = false; showChanges = true },
             onDismiss = { showHelp = false },
             // Offered when there's a game to show it over.
-            onTour = state.game?.takeIf { start != null }?.let { { showHelp = false; nav.toGame(); tourOpen = true } },
+            // The tour for the screen Help was opened from: the lobby's, or the game's.
+            onTour = if (start == null) null else {
+                {
+                    showHelp = false
+                    if (nav.currentBackStackEntry?.destination?.route == Routes.LOBBY) {
+                        lobbyTourOpen = true
+                    } else if (state.game != null) {
+                        nav.toGame()
+                        tourOpen = true
+                    }
+                }
+            },
         )
     }
     if (showChanges) ChangesDialog(onDismiss = { showChanges = false })

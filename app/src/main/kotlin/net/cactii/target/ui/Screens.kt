@@ -90,6 +90,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -260,8 +261,59 @@ fun LobbyScreen(
     loadStats: suspend () -> StatsSummary,
     onOptions: () -> Unit,
     onHelp: () -> Unit,
+    /** Show the lobby's tour (first run, or from Help). */
+    showTour: Boolean = false,
+    onTourDone: () -> Unit = {},
+) {
+    val tourTargets = remember { TourTargets() }
+    CompositionLocalProvider(LocalTourTargets provides tourTargets) {
+        LobbyContent(
+            settings, current, currentLocked, currentIsDay, smhDays, dailyDays, kept, streaks, trophies,
+            lobbyTrophies.takeUnless { showTour }, onLobbyTrophiesShown, onTrophies, message, onMessageShown,
+            onRefresh, onContinue, onTimed, onStart, onPlayDaily, onRestartDaily, onPlaySmh, onRestartSmh,
+            onOpenKept, onLock, onDelete, onUndoDelete, loadStats, onOptions, onHelp, showTour,
+        )
+        if (showTour) TourOverlay(tourTargets, onTourDone, lobby = true)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LobbyContent(
+    settings: Settings,
+    current: GameState?,
+    currentLocked: Boolean,
+    currentIsDay: Boolean,
+    smhDays: List<DailyDay>,
+    dailyDays: List<TargetDailyDay>,
+    kept: List<KeptGame>,
+    streaks: Map<GameKind, StreakSummary>,
+    trophies: TrophyState,
+    lobbyTrophies: TrophyEvent?,
+    onLobbyTrophiesShown: () -> Unit,
+    onTrophies: () -> Unit,
+    message: String?,
+    onMessageShown: () -> Unit,
+    onRefresh: () -> Unit,
+    onContinue: () -> Unit,
+    onTimed: (Boolean) -> Unit,
+    onStart: (Difficulty, Boolean) -> Unit,
+    onPlayDaily: (DailyId) -> Unit,
+    onRestartDaily: (DailyId) -> Unit,
+    onPlaySmh: (String) -> Unit,
+    onRestartSmh: (String) -> Unit,
+    onOpenKept: (String) -> Unit,
+    onLock: (String, Boolean) -> Unit,
+    onDelete: suspend (String) -> Boolean,
+    onUndoDelete: () -> Unit,
+    loadStats: suspend () -> StatsSummary,
+    onOptions: () -> Unit,
+    onHelp: () -> Unit,
+    touring: Boolean,
 ) {
     var tab by rememberSaveable { mutableStateOf(LobbyTab.PLAY) }
+    // The tour points at the Play tab.
+    LaunchedEffect(touring) { if (touring) tab = LobbyTab.PLAY }
     // Streaks show on the row for today's puzzle.
     val todayDate = remember(dailyDays) { DailyPuzzles.today() }
     BackHandler(enabled = tab != LobbyTab.PLAY) { tab = LobbyTab.PLAY }
@@ -299,7 +351,7 @@ fun LobbyScreen(
         "Target", onBack = null, snackbar = snackbar,
         actions = {
             // Trophies, with a dot while there's a tier not yet seen.
-            IconButton(onClick = onTrophies) {
+            IconButton(onClick = onTrophies, modifier = Modifier.tourTarget(TourStep.LOBBY_TROPHIES)) {
                 BadgedBox(badge = { if (trophies.hasNew) Badge() }) {
                     Icon(Icons.Default.EmojiEvents, contentDescription = if (trophies.hasNew) "Trophies, new" else "Trophies")
                 }
@@ -308,7 +360,10 @@ fun LobbyScreen(
             IconButton(onClick = onOptions) { Icon(Icons.Default.Settings, contentDescription = "Options") }
         },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                modifier = Modifier.tourTarget(TourStep.LOBBY_TABS),
+            ) {
                 LobbyTab.entries.forEach { t ->
                     NavigationBarItem(
                         selected = tab == t,
@@ -335,7 +390,7 @@ fun LobbyScreen(
                 // Today's daily and the latest newspaper puzzle, one row each; either may
                 // be under way, so this isn't "new". The Random card is titled itself.
                 SectionHeading("Today's puzzles")
-                Card(colors = cardColors(), modifier = Modifier.fillMaxWidth()) {
+                Card(colors = cardColors(), modifier = Modifier.fillMaxWidth().tourTarget(TourStep.LOBBY_TODAY)) {
                     Column(Modifier.padding(vertical = 4.dp)) {
                         val today = dailyDays.firstOrNull()
                         val latest = smhDays.firstOrNull()?.takeIf { settings.smhEnabled }
@@ -361,7 +416,7 @@ fun LobbyScreen(
                         }
                     }
                 }
-                Card(colors = cardColors()) {
+                Card(colors = cardColors(), modifier = Modifier.tourTarget(TourStep.LOBBY_RANDOM)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             Modifier.toggleable(settings.timedGame, role = Role.Switch, onValueChange = onTimed),

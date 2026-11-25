@@ -66,6 +66,8 @@ enum class TourStep(
     val target: Boolean = true,
     /** The stop whose target this one highlights, if it shares one. */
     private val sharesTargetOf: TourStep? = null,
+    /** A stop on the lobby's tour rather than the game screen's. */
+    val lobby: Boolean = false,
 ) {
     WELCOME(
         "Welcome to Target",
@@ -97,6 +99,21 @@ enum class TourStep(
     FINISH("Finish", "Tap the flag when you are done. You'll see the words you missed."),
     MENU("Menu", "Options and help are here. For a random puzzle, you can also keep the game until you delete it."),
     LOBBY("Home screen", "Go here to start another puzzle, go back to an earlier one, or see your stats."),
+
+    // ---- The lobby's tour, first thing on a fresh install ----
+    LOBBY_WELCOME(
+        "Welcome to Target",
+        "Make as many words as you can from nine letters. This is your home screen: here's a quick look around.",
+        target = false, lobby = true,
+    ),
+    LOBBY_TODAY("Today's puzzles", "A new daily puzzle every day, the same for everyone. Tap Play to start it.", lobby = true),
+    LOBBY_RANDOM("Random puzzle", "Or start a random puzzle: pick how many words to find, and play against the clock if you like.", lobby = true),
+    LOBBY_TABS(
+        "Your games and stats",
+        "Your games has the past week's puzzles and games you've kept. Stats shows how you're doing.",
+        lobby = true,
+    ),
+    LOBBY_TROPHIES("Trophies", "Earn Bronze, Silver, Gold and Platinum trophies as you play. A short tour of the game comes when you start one.", lobby = true),
     ;
 
     /** The stop whose registered target this one highlights. */
@@ -125,10 +142,14 @@ fun Modifier.tourTarget(step: TourStep): Modifier = composed {
  * target, with a card explaining it. Tap anywhere or Next to move on.
  */
 @Composable
-fun TourOverlay(targets: TourTargets, onDone: () -> Unit) {
+fun TourOverlay(targets: TourTargets, onDone: () -> Unit, lobby: Boolean = false) {
     val density = LocalDensity.current
-    var current by rememberSaveable { mutableStateOf(TourStep.WELCOME) }
-    val steps = TourStep.entries.filter { !it.target || it.anchor in targets.bounds }
+    // The lobby's tour, or the game screen's. The game's skips the welcome,
+    // which the lobby's tour has given on a fresh install.
+    var current by rememberSaveable { mutableStateOf(if (lobby) TourStep.LOBBY_WELCOME else TourStep.GRID) }
+    val steps = TourStep.entries.filter { s ->
+        s.lobby == lobby && s != TourStep.WELCOME && (!s.target || s.anchor in targets.bounds)
+    }
     val step = current.takeIf { it in steps } ?: steps.firstOrNull { it.ordinal > current.ordinal } ?: steps.last()
     val index = steps.indexOf(step)
     LaunchedEffect(step) { targets.showing = step }

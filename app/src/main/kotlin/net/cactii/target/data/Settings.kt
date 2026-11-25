@@ -56,6 +56,8 @@ data class Settings(
     val timedGame: Boolean = true,
     /** The first-time tour of the game screen has been shown (or skipped). */
     val tourSeen: Boolean = false,
+    /** The first-time tour of the lobby has been shown (or skipped). */
+    val lobbyTourSeen: Boolean = false,
 )
 
 /**
@@ -93,6 +95,7 @@ class SettingsStore(context: Context) {
             showIncorrectWords = prefs.getBoolean("show_incorrect", true),
             timedGame = prefs.getBoolean("timed_game", true),
             tourSeen = prefs.getBoolean("tour_seen", false),
+            lobbyTourSeen = prefs.getBoolean("lobby_tour_seen", false),
         )
     }
 
@@ -128,6 +131,7 @@ class SettingsStore(context: Context) {
     fun setShowIncorrectWords(on: Boolean) = edit { putBoolean("show_incorrect", on) }
     fun setTimedGame(on: Boolean) = edit { putBoolean("timed_game", on) }
     fun setTourSeen(seen: Boolean) = edit { putBoolean("tour_seen", seen) }
+    fun setLobbyTourSeen(seen: Boolean) = edit { putBoolean("lobby_tour_seen", seen) }
 
     /**
      * Where the player last was: [SCREEN_GAME] or [SCREEN_LOBBY]. The app opens
