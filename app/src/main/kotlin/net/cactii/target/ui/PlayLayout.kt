@@ -245,7 +245,7 @@ fun PlayLayout(
         wasFinished = game.finished
     }
 
-    val goals: @Composable (Modifier) -> Unit = { m ->
+    val goals: @Composable (Modifier, Boolean) -> Unit = { m, vertical ->
         // While the tour explains the goals, show example progress if there's none yet:
         // the first goal reached and the next part-filled, then bonus stars on them.
         val showing = LocalTourTargets.current?.showing
@@ -263,7 +263,7 @@ fun PlayLayout(
                 real
             }
         }
-        GoalGauges(targets, count, bonus, anchors, m.tourTarget(TourStep.GOALS))
+        GoalGauges(targets, count, bonus, anchors, m.tourTarget(TourStep.GOALS), vertical)
     }
     val words: @Composable (Modifier) -> Unit = { m ->
         WordArea(game, settings.showIncorrectWords, onClick = { showWords = true }, modifier = m.tourTarget(TourStep.WORDS))
@@ -312,14 +312,44 @@ fun PlayLayout(
             .onGloballyPositioned { anchors.origin = it.positionInRoot() },
     ) {
         val wide = maxWidth > maxHeight && maxWidth >= 560.dp
-        if (wide) {
+        if (wide && maxHeight < 480.dp) {
+            // A phone on its side: too short for goals, lengths and words in one
+            // column. The goals stand in a column of their own at the outer edge,
+            // so the words get nearly the full height beside the grid.
+            val gridSize = (maxHeight - 16.dp - 72.dp - 12.dp).coerceAtLeast(120.dp)
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                val side: @Composable () -> Unit = { goals(Modifier.width(96.dp).fillMaxHeight(), true) }
+                val info: @Composable () -> Unit = {
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (settings.lengthHints) lengths(Modifier.fillMaxWidth())
+                        Box(Modifier.weight(1f).fillMaxWidth()) { words(Modifier.fillMaxWidth()) }
+                        wordLine(Modifier.fillMaxWidth())
+                        if (showClock) timer(Modifier.fillMaxWidth())
+                    }
+                }
+                val board: @Composable () -> Unit = {
+                    Column(
+                        Modifier.width(maxOf(gridSize, 280.dp)).fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                    ) {
+                        grid(Modifier.size(gridSize))
+                        buttons(Modifier.fillMaxWidth())
+                    }
+                }
+                if (settings.gridOnRight) { side(); info(); board() } else { board(); info(); side() }
+            }
+        } else if (wide) {
             Row(
                 Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 val info: @Composable () -> Unit = {
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        goals(Modifier.fillMaxWidth())
+                        goals(Modifier.fillMaxWidth(), false)
                         if (settings.lengthHints) lengths(Modifier.fillMaxWidth())
                         // The words fill whatever height is left.
                         Box(Modifier.weight(1f).fillMaxWidth()) { words(Modifier.fillMaxWidth()) }
@@ -345,7 +375,7 @@ fun PlayLayout(
                     .padding(horizontal = 16.dp).padding(bottom = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                goals(Modifier.fillMaxWidth().padding(top = 4.dp))
+                goals(Modifier.fillMaxWidth().padding(top = 4.dp), false)
                 Spacer(Modifier.height(10.dp))
                 // The grid gets its size first (up to three quarters of the width,
                 // leaving room for the word line, timer and buttons); the words
@@ -397,9 +427,17 @@ fun PlayLayout(
 // ---- Goals ----
 
 @Composable
-private fun GoalGauges(targets: List<Target>, count: Int, bonus: List<Int>, anchors: Anchors, modifier: Modifier) {
+private fun GoalGauges(
+    targets: List<Target>,
+    count: Int,
+    bonus: List<Int>,
+    anchors: Anchors,
+    modifier: Modifier,
+    vertical: Boolean = false,
+) {
     val active = activeGoal(targets, count)
-    Row(modifier, horizontalArrangement = Arrangement.SpaceEvenly) {
+    // One gauge per goal, spread along a row, or down a column on a short landscape screen.
+    val gauges: @Composable (Modifier) -> Unit = { each ->
         targets.forEachIndexed { i, target ->
             val previous = if (i == 0) 0 else targets[i - 1].words
             val reached = count >= target.words
@@ -411,10 +449,17 @@ private fun GoalGauges(targets: List<Target>, count: Int, bonus: List<Int>, anch
             Gauge(
                 target, count, fraction, reached, active = i == active && !reached,
                 bonus = bonus.getOrElse(i) { 0 },
-                modifier = Modifier.weight(1f),
+                modifier = each,
                 onCentre = { anchors.gauges[i] = it },
             )
         }
+    }
+    if (vertical) {
+        Column(modifier, verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) {
+            gauges(Modifier)
+        }
+    } else {
+        Row(modifier, horizontalArrangement = Arrangement.SpaceEvenly) { gauges(Modifier.weight(1f)) }
     }
 }
 
