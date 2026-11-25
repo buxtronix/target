@@ -39,7 +39,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
@@ -150,13 +152,16 @@ fun TourOverlay(targets: TourTargets, onDone: () -> Unit, lobby: Boolean = false
     val steps = TourStep.entries.filter { s ->
         s.lobby == lobby && s != TourStep.WELCOME && (!s.target || s.anchor in targets.bounds)
     }
+    DisposableEffect(targets) { onDispose { targets.showing = null } }
+    BackHandler(onBack = onDone)
+    // Opened over a screen that hasn't been laid out yet, no target is known
+    // for a frame. Wait for them rather than show an empty tour.
+    if (steps.isEmpty()) return
     val step = current.takeIf { it in steps } ?: steps.firstOrNull { it.ordinal > current.ordinal } ?: steps.last()
     val index = steps.indexOf(step)
     LaunchedEffect(step) { targets.showing = step }
-    DisposableEffect(targets) { onDispose { targets.showing = null } }
     fun next() = if (index < steps.lastIndex) current = steps[index + 1] else onDone()
     fun back() { if (index > 0) current = steps[index - 1] }
-    BackHandler(onBack = onDone)
 
     var origin by remember { mutableStateOf(Offset.Zero) }
     val pad = with(density) { 8.dp.toPx() }
@@ -175,14 +180,19 @@ fun TourOverlay(targets: TourTargets, onDone: () -> Unit, lobby: Boolean = false
         val top by animateFloatAsState(target?.top ?: centre.y, spec, label = "top")
         val right by animateFloatAsState(target?.right ?: centre.x, spec, label = "right")
         val bottom by animateFloatAsState(target?.bottom ?: centre.y, spec, label = "bottom")
+        // On a dark theme dimming alone barely shows, so the scrim is darker
+        // there, and a light ring outlines the cut-out on every theme.
+        val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val scrim = Color.Black.copy(alpha = if (dark) 0.78f else 0.62f)
         Canvas(Modifier.fillMaxSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) {
             size = this.size
-            drawRect(Color.Black.copy(alpha = 0.62f))
+            drawRect(scrim)
             if (right > left && bottom > top) {
-                drawRoundRect(
-                    Color.Black, Offset(left, top), Size(right - left, bottom - top),
-                    CornerRadius(16.dp.toPx()), blendMode = BlendMode.Clear,
-                )
+                val corner = CornerRadius(16.dp.toPx())
+                val topLeft = Offset(left, top)
+                val hole = Size(right - left, bottom - top)
+                drawRoundRect(Color.Black, topLeft, hole, corner, blendMode = BlendMode.Clear)
+                drawRoundRect(Color.White.copy(alpha = 0.9f), topLeft, hole, corner, style = Stroke(2.5.dp.toPx()))
             }
         }
         // The card sits below a target in the top half of the screen, above one in the bottom half.
