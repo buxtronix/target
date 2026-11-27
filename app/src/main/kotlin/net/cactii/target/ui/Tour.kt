@@ -80,7 +80,7 @@ enum class TourStep(
     RULES(
         "Word rules",
         "Words must be at least 4 letters long and use each letter at most once. " +
-            "No proper nouns or plurals ending in s. Find the 9-letter word!",
+            "No names or plurals ending in S, though verb forms like BATS are fine. Find the 9-letter word!",
         sharesTargetOf = GRID,
     ),
     WORD_LINE("Your word", "The word you are making shows here."),

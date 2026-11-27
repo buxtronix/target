@@ -284,13 +284,28 @@ fun HelpDialog(versionName: String, onChanges: () -> Unit, onDismiss: () -> Unit
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    "No plurals ending in S, no names and no hyphenated words.",
+                    "No plurals ending in S (verb forms like BATS are fine), no names and no hyphenated words.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (onTour != null) {
                     FilledTonalButton(onClick = onTour, modifier = Modifier.fillMaxWidth()) { Text("Take the tour") }
                 }
                 Column {
+                    HelpSection("Word rules") {
+                        "A word counts if it has at least four letters, uses the middle letter, and uses each " +
+                            "letter in the grid no more than once.\n\n" +
+                            "Not allowed: names and other words that start with a capital letter; abbreviations; " +
+                            "words with hyphens or apostrophes; rude and offensive words; plurals ending in S, " +
+                            "such as CATS and TOWNS. Verb forms ending in S do count, so BATS (\"she bats first\") " +
+                            "and RUNS are fine.\n\n" +
+                            "Allowed: words that end in S but aren't plurals (NEWS, GLASS, SERIES, BLUES); plurals " +
+                            "that don't end in S (GEESE, CHILDREN, DATA); words with accents, typed without them (CAFE).\n\n" +
+                            "Bonus words: rarer words are accepted as bonus words. They show a gold star but don't " +
+                            "count towards your goals.\n\n" +
+                            "Spelling: choose British or American spelling in Options. Words spelt the other way " +
+                            "(COLOR in British, COLOUR in American) aren't accepted.\n\n" +
+                            "SMH puzzles use the newspaper's own word list."
+                    }
                     HelpSection("Game types") {
                         "Daily puzzle: a new puzzle every day, the same for everyone.\n\n" +
                             "Random puzzle: choose how many words to find. You can play against the clock.\n\n" +
