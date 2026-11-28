@@ -88,7 +88,7 @@ spell-checker list) are **counted**: they make up the goals, the word count
 and the missed-words list. Words of size 61–70 are **bonus words**: accepted
 and shown separately, but never counted, so players aren't marked down for
 missing words like HAECCEITY, SPHYGMIC or TRUNNION. With the pinned source:
-42,695 shared counted answers and 17,892 shared bonus words, 138 of them from
+42,695 shared counted answers and 17,893 shared bonus words, 139 of them from
 `extra.txt` (British adds 850
 and 465, American 863 and 552). The calibration table below predates this
 split and counts both.
@@ -143,7 +143,9 @@ Plurals that don't end in s (GEESE, CHILDREN, DATA) are allowed, as before.
 `extra.txt` lists hand-picked words from beyond the size limit, accepted as
 bonus words in both spellings. Size 80 adds about 19,300 words (British), and
 most are obscure (CRUMBUM, LIEFLY, YEUKS), but a few are words players expect,
-such as ASHED, which a player reported as rejected. The list was chosen on
+such as ASHED and ASHES ("ashes a cigarette"), which a player reported as
+rejected. ASHES is here rather than in `include.txt` because only its rare
+verb sense justifies it; as a counted word it would change puzzle goals. The list was chosen on
 2026-11-28 from two passes:
 
 - Size-80 forms of a common word (base size 40 or less), e.g. ASHED from ASH,
