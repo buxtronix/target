@@ -242,7 +242,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 if (result.bonusMs > 0) "Bonus word! +${result.bonusMs / 1000}s" else "Bonus word!",
                 Flash.Kind.BONUS, word,
             )
-            SubmitResult.Unknown -> Flash("Not in the word list", Flash.Kind.BAD, word)
+            SubmitResult.Unknown -> unknownWordFlash(game, word)
             SubmitResult.Complete -> Flash("Complete!", Flash.Kind.GOOD, word, reached, nine, complete = true)
         }.let { f -> if (f.kind == Flash.Kind.GOOD || f.kind == Flash.Kind.BONUS) withStreaks(f, game, next, reached, nine) else f }
             .let { f -> withBestTime(f, next, reached) }
@@ -258,6 +258,22 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
      * Marks a [flash] whose goal came faster than in any earlier game like this
      * one, once there are enough earlier games for that to mean something.
      */
+    /**
+     * "Not in the word list", or, for a word only in the other spelling (COLOR
+     * in British), which spelling it is: the first time, with where to change it.
+     * Newspaper puzzles use the paper's own list, so they get the plain message.
+     */
+    private fun unknownWordFlash(game: GameState, word: String): Flash {
+        val dict = dictionary()
+        if (Stats.kind(game.puzzle) == GameKind.SMH || !dict.isOtherSpelling(word)) {
+            return Flash("Not in the word list", Flash.Kind.BAD, word)
+        }
+        val text = "${dict.otherSpelling.label} spelling"
+        if (settings.settings.value.spellingHintShown) return Flash(text, Flash.Kind.BAD, word)
+        settings.setSpellingHintShown()
+        return Flash("$text. Change it in Options", Flash.Kind.BAD, word)
+    }
+
     private fun withBestTime(flash: Flash, game: GameState, reached: Target?): Flash {
         if (reached == null || !_state.value.timeKnown) return flash
         val best = goalBests[game.puzzle.targets.indexOf(reached)] ?: return flash

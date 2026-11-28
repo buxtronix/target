@@ -24,6 +24,19 @@ class DictionaryTest {
         return names.flatMap { files.open(it).bufferedReader().readLines() }.map(String::trim).filter(String::isNotEmpty).toSet()
     }
 
+    @Test fun knowsTheOtherSpellingsWords() {
+        val british = Dictionary(files, Spelling.BRITISH)
+        val american = Dictionary(files, Spelling.AMERICAN)
+        assertTrue(british.isOtherSpelling("COLOR"))
+        assertFalse(british.isOtherSpelling("COLOUR"))
+        assertTrue(american.isOtherSpelling("COLOUR"))
+        assertFalse(american.isOtherSpelling("COLOR"))
+        // Words in both spellings, and words in neither, aren't "the other spelling".
+        assertFalse(british.isOtherSpelling("THRONE"))
+        assertFalse(british.isOtherSpelling("XQZWV"))
+        assertEquals(Spelling.AMERICAN, british.otherSpelling)
+    }
+
     @Test fun readsEveryNineLetterWord() {
         val british = Dictionary(files, Spelling.BRITISH).nineLetterWords
         val american = Dictionary(files, Spelling.AMERICAN).nineLetterWords

@@ -43,6 +43,20 @@ class Dictionary(private val files: WordFiles, private val spelling: Spelling) {
     private val regionalWords = if (spelling == Spelling.AMERICAN) "words_us" else "words_uk"
     private val regionalBonus = if (spelling == Spelling.AMERICAN) "bonus_us" else "bonus_uk"
 
+    /** The other spelling, whose own words this dictionary rejects. */
+    val otherSpelling: Spelling get() = if (spelling == Spelling.AMERICAN) Spelling.BRITISH else Spelling.AMERICAN
+
+    // The other spelling's own words (counted and bonus), to explain why one is rejected.
+    private val otherSpellingWords: Set<String> by lazy {
+        val suffix = if (otherSpelling == Spelling.AMERICAN) "us" else "uk"
+        listOf("words_$suffix", "bonus_$suffix").flatMapTo(HashSet()) { name ->
+            files.open(name).bufferedReader().useLines { lines -> lines.map(String::trim).filter(String::isNotEmpty).toList() }
+        }
+    }
+
+    /** True if [word] is a word only in the other spelling, e.g. COLOR for British. */
+    fun isOtherSpelling(word: String): Boolean = word in otherSpellingWords
+
     // Each record is the nine-letter word in ASCII, followed by nine bytes: for
     // each letter, the number of answers with that letter in the centre (capped at 255).
     private fun readNineLetterWords(name: String): List<NineLetterRecord> {

@@ -901,7 +901,8 @@ private fun CurrentWordLine(
                 delay(650)
                 rejected = null
             }
-            delay(1400)
+            // Longer messages ("American spelling. Change it in Options") stay up long enough to read.
+            delay(if (f.text.length > 24) 2600 else 1400)
         } finally {
             if (rejected?.second == f.id) rejected = null
             if (message?.id == f.id) message = null

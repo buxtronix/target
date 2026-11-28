@@ -58,6 +58,8 @@ data class Settings(
     val tourSeen: Boolean = false,
     /** The first-time tour of the lobby has been shown (or skipped). */
     val lobbyTourSeen: Boolean = false,
+    /** The "change it in Options" hint for a word in the other spelling has been shown (since the spelling was last changed). */
+    val spellingHintShown: Boolean = false,
 )
 
 /**
@@ -96,6 +98,7 @@ class SettingsStore(context: Context) {
             timedGame = prefs.getBoolean("timed_game", true),
             tourSeen = prefs.getBoolean("tour_seen", false),
             lobbyTourSeen = prefs.getBoolean("lobby_tour_seen", false),
+            spellingHintShown = prefs.getBoolean("spelling_hint_shown", false),
         )
     }
 
@@ -114,7 +117,10 @@ class SettingsStore(context: Context) {
         _settings.value = read()
     }
 
-    fun setSpelling(spelling: Spelling) = edit { putString("dictpref", spelling.prefValue) }
+    // A new spelling brings the "change it in Options" hint back once.
+    fun setSpelling(spelling: Spelling) = edit { putString("dictpref", spelling.prefValue).remove("spelling_hint_shown") }
+
+    fun setSpellingHintShown() = edit { putBoolean("spelling_hint_shown", true) }
     fun setTheme(theme: ThemeMode) = edit { putString("theme", theme.prefValue) }
     // "wakelock" is kept up to date too, for older versions.
     fun setKeepScreen(mode: KeepScreen) = edit {
