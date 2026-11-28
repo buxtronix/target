@@ -88,7 +88,8 @@ spell-checker list) are **counted**: they make up the goals, the word count
 and the missed-words list. Words of size 61–70 are **bonus words**: accepted
 and shown separately, but never counted, so players aren't marked down for
 missing words like HAECCEITY, SPHYGMIC or TRUNNION. With the pinned source:
-42,710 shared counted answers and 17,766 shared bonus words (British adds 851
+42,695 shared counted answers and 17,892 shared bonus words, 138 of them from
+`extra.txt` (British adds 850
 and 465, American 863 and 552). The calibration table below predates this
 split and counts both.
 
@@ -136,6 +137,26 @@ FORENSICS and GRAPHICS were left out, as were mainly plural uses (HOURS,
 LYRICS).
 
 Plurals that don't end in s (GEESE, CHILDREN, DATA) are allowed, as before.
+
+### Extra words
+
+`extra.txt` lists hand-picked words from beyond the size limit, accepted as
+bonus words in both spellings. Size 80 adds about 19,300 words (British), and
+most are obscure (CRUMBUM, LIEFLY, YEUKS), but a few are words players expect,
+such as ASHED, which a player reported as rejected. The list was chosen on
+2026-11-28 from two passes:
+
+- Size-80 forms of a common word (base size 40 or less), e.g. ASHED from ASH,
+  PRANKED, UPSCALING, CURIOUSER: 1,197 candidates, reviewed by hand.
+- The size-80 words seen most often in everyday text (Zipf frequency 2.0 or
+  more in the `wordfreq` package, used only to rank them for review): 1,080
+  candidates, mostly names, misspellings and specialist terms. Kept: food and
+  drink (PARMESAN, MERLOT), Australian and British words (BUSHFIRE, LANEWAY,
+  BLIGHTY) and modern terms (EUROZONE, TRACKPAD).
+
+Left out: trade names (VELCRO, BIRO), words usually capitalised (SIAMESE),
+halves of phrases (NOUVEAU), vulgar slang, and specialist terms. Words in
+`exclude.txt` stay excluded.
 
 ### Nine-letter puzzle words
 

@@ -5,7 +5,7 @@ Writes these files into app/src/main/res/raw/ (see tools/wordlist/README.md):
 
     words_common_a .. words_common_z   answers valid in British and American spelling
     words_uk, words_us                 answers valid in only one of them
-    bonus_common, bonus_uk, bonus_us   rarer words, accepted as bonus words but not counted
+    bonus_common, bonus_uk, bonus_us   rarer words (and extra.txt), accepted as bonus words but not counted
     nineletterwords_common/_uk/_us     the nine-letter words puzzles are built from
 
 Usage:
@@ -230,6 +230,10 @@ def main():
     db, head = prepare_source(args)
     excluded = read_word_file("exclude.txt")
     included = read_word_file("include.txt")
+    extra = read_word_file("extra.txt")
+    bad = sorted(w for w in extra if not (MIN_LENGTH <= len(w) <= MAX_LENGTH and WORD_RE.match(w)))
+    if bad:
+        sys.exit(f"extra.txt: not 4-9 lowercase letters: {', '.join(bad)}")
     rows = load_rows(db, read_word_file("allow-usage.txt"))
     log(f"Source {head}: {len(rows)} candidate rows")
 
@@ -238,7 +242,8 @@ def main():
     # Counted answers: the commoner words. The rest of the accepted words are bonus words.
     answers = {d: select(rows, cfg, COUNTED_MAX_SIZE, ANSWER_MAX_VARIANT, excluded, included, skip_uncommon=True)
                & accepted[d] for d, cfg in DIALECTS.items()}
-    bonus = {d: accepted[d] - answers[d] for d in DIALECTS}
+    # Hand-picked words from beyond the size limit are bonus words in both spellings.
+    bonus = {d: (accepted[d] - answers[d]) | (extra - excluded - accepted[d]) for d in DIALECTS}
     nine = {d: {w for w in select(rows, cfg, NINE_MAX_SIZE, NINE_MAX_VARIANT, excluded, included) if len(w) == 9}
             for d, cfg in DIALECTS.items()}
     # A puzzle word must also be an answer word in its dialect.
