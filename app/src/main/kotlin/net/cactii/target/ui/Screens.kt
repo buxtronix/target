@@ -762,7 +762,8 @@ private fun TargetDailyRow(
 ) {
     val game = day.game
     val action = actionLabel(game, current)
-    val name = (if (today) "Today" else day.label) + " · ${day.id.title}"
+    // Today's says it's the same for everyone; the number matches shared results ("Target Daily #25").
+    val name = if (today) "Today's global puzzle · #${day.id.number}" else "${day.label} · ${day.id.title}"
     ListItem(
         headlineContent = { Text(name) },
         supportingContent = { Progress(game, streak) },

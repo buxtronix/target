@@ -108,7 +108,7 @@ enum class TourStep(
         "Make as many words as you can from nine letters. This is your home screen: here's a quick look around.",
         target = false, lobby = true,
     ),
-    LOBBY_TODAY("Today's puzzles", "A new daily puzzle every day, the same for everyone. Tap Play to start it.", lobby = true),
+    LOBBY_TODAY("Today's puzzles", "Today's global puzzle: a new one every day, the same for everyone, so you can compare with friends. Tap Play to start it.", lobby = true),
     LOBBY_RANDOM("Random puzzle", "Or start a random puzzle: pick how many words to find, and play against the clock if you like.", lobby = true),
     LOBBY_TABS(
         "Your games and stats",
