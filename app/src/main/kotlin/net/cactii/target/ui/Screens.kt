@@ -665,15 +665,14 @@ private fun KeptRow(game: KeptGame, onOpen: () -> Unit, onLock: () -> Unit, onDe
 @Composable
 private fun StreakFlame(level: StreakLevel) {
     val played = level.name == "Played"
-    val label = "${level.current}" + if (played) "" else " ${level.name}"
+    // Its own line, worded as a streak: "14 Good" beside "23 of 30 found" read as the game's goal.
+    val label = "${level.current}-day " + (if (played) "" else "${level.name} ") + "streak"
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.semantics(mergeDescendants = true) {
-            contentDescription = "${level.current}-day " + (if (played) "" else "${level.name} ") +
-                "streak" + if (level.doneToday) "" else ", not yet today"
+            contentDescription = label + if (level.doneToday) "" else ", not yet today"
         },
     ) {
-        Text(" · ", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Icon(
             Icons.Default.LocalFireDepartment,
             contentDescription = null,
@@ -681,7 +680,8 @@ private fun StreakFlame(level: StreakLevel) {
             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
             modifier = Modifier.size(16.dp),
         )
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(4.dp))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -692,10 +692,8 @@ private fun StreakFlame(level: StreakLevel) {
 @Composable
 private fun Progress(game: GameState?, streak: StreakSummary? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(progressText(game))
-            streak?.headline?.let { StreakFlame(it) }
-        }
+        Text(progressText(game))
+        streak?.headline?.let { StreakFlame(it) }
         game?.nineLetterFound?.forEach { word -> NineLetterChip(word) }
         // Once finished, the missed ones were revealed, so show them too, outlined rather than green.
         if (game?.finished == true) game.nineLetterMissed.forEach { word -> NineLetterChip(word, found = false, label = false) }
