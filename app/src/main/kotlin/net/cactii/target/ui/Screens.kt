@@ -736,7 +736,7 @@ private fun DailyRow(
                     }
                 }
                 if (button) {
-                    PlayButton(action, finished = day.game?.finished == true, onPlay)
+                    PlayButton(action, muted = current || day.game?.finished == true, onPlay)
                 } else {
                     Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
@@ -749,11 +749,12 @@ private fun DailyRow(
 
 /**
  * Today's puzzle button: filled, the strongest button on the home screen, while
- * there's playing to do; tonal once the puzzle is finished and only for review.
+ * there's playing to do; tonal once the puzzle is finished and only for review,
+ * or while it's the game in progress, which the Continue card's button opens.
  */
 @Composable
-private fun PlayButton(action: String, finished: Boolean, onClick: () -> Unit) {
-    if (finished) FilledTonalButton(onClick = onClick) { Text(action) } else Button(onClick = onClick) { Text(action) }
+private fun PlayButton(action: String, muted: Boolean, onClick: () -> Unit) {
+    if (muted) FilledTonalButton(onClick = onClick) { Text(action) } else Button(onClick = onClick) { Text(action) }
 }
 
 @Composable
@@ -783,7 +784,7 @@ private fun TargetDailyRow(
                     }
                 }
                 if (button) {
-                    PlayButton(action, finished = game?.finished == true, onPlay)
+                    PlayButton(action, muted = current || game?.finished == true, onPlay)
                 } else {
                     Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
