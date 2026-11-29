@@ -434,7 +434,8 @@ private fun LobbyContent(
                         // Each word count starts a puzzle straight away.
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Difficulty.entries.forEach { d ->
-                                Button(onClick = { onStart(d, settings.timedGame) }, modifier = Modifier.weight(1f)) {
+                                // Outlined, so today's puzzles keep the strongest buttons.
+                                OutlinedButton(onClick = { onStart(d, settings.timedGame) }, modifier = Modifier.weight(1f)) {
                                     Text(d.label)
                                 }
                             }
@@ -735,7 +736,7 @@ private fun DailyRow(
                     }
                 }
                 if (button) {
-                    FilledTonalButton(onClick = onPlay) { Text(action) }
+                    PlayButton(action, finished = day.game?.finished == true, onPlay)
                 } else {
                     Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
@@ -744,6 +745,15 @@ private fun DailyRow(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(onClickLabel = "$action ${day.label}", onClick = onPlay),
     )
+}
+
+/**
+ * Today's puzzle button: filled, the strongest button on the home screen, while
+ * there's playing to do; tonal once the puzzle is finished and only for review.
+ */
+@Composable
+private fun PlayButton(action: String, finished: Boolean, onClick: () -> Unit) {
+    if (finished) FilledTonalButton(onClick = onClick) { Text(action) } else Button(onClick = onClick) { Text(action) }
 }
 
 @Composable
@@ -773,7 +783,7 @@ private fun TargetDailyRow(
                     }
                 }
                 if (button) {
-                    FilledTonalButton(onClick = onPlay) { Text(action) }
+                    PlayButton(action, finished = game?.finished == true, onPlay)
                 } else {
                     Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
