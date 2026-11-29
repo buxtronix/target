@@ -245,7 +245,8 @@ fun TargetApp(vm: GameViewModel) {
 
     if (showHelp) {
         HelpDialog(
-            versionName = packageInfo.versionName.orEmpty(),
+            // With the build number, so testers can say which build they have: "2.0 (21)".
+            versionName = "${packageInfo.versionName.orEmpty()} (${PackageInfoCompat.getLongVersionCode(packageInfo)})",
             onChanges = { showHelp = false; showChanges = true },
             onDismiss = { showHelp = false },
             // Offered when there's a game to show it over.
