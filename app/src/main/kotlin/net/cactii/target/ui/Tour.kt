@@ -144,13 +144,19 @@ fun Modifier.tourTarget(step: TourStep): Modifier = composed {
  * target, with a card explaining it. Tap anywhere or Next to move on.
  */
 @Composable
-fun TourOverlay(targets: TourTargets, onDone: () -> Unit, lobby: Boolean = false) {
+fun TourOverlay(targets: TourTargets, onDone: () -> Unit, lobby: Boolean = false, welcome: Boolean = false) {
     val density = LocalDensity.current
-    // The lobby's tour, or the game screen's. The game's skips the welcome,
-    // which the lobby's tour has given on a fresh install.
-    var current by rememberSaveable { mutableStateOf(if (lobby) TourStep.LOBBY_WELCOME else TourStep.GRID) }
+    // The lobby's tour, or the game screen's. The game's skips its welcome when
+    // the lobby's tour has given one (a fresh install), but not for someone
+    // updating from 1.x, who comes straight back into their game.
+    val first = when {
+        lobby -> TourStep.LOBBY_WELCOME
+        welcome -> TourStep.WELCOME
+        else -> TourStep.GRID
+    }
+    var current by rememberSaveable { mutableStateOf(first) }
     val steps = TourStep.entries.filter { s ->
-        s.lobby == lobby && s != TourStep.WELCOME && (!s.target || s.anchor in targets.bounds)
+        s.lobby == lobby && (s != TourStep.WELCOME || welcome) && (!s.target || s.anchor in targets.bounds)
     }
     DisposableEffect(targets) { onDispose { targets.showing = null } }
     BackHandler(onBack = onDone)

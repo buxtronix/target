@@ -135,9 +135,10 @@ fun TargetApp(vm: GameViewModel) {
         composable(Routes.GAME) {
             LaunchedEffect(Unit) { vm.settings.lastScreen = SettingsStore.SCREEN_GAME }
             BackHandler { nav.toLobby() }
-            // First time a game is on screen, show the tour.
-            LaunchedEffect(state.loading, state.game != null, settings.tourSeen) {
-                if (!state.loading && state.game != null && !settings.tourSeen) tourOpen = true
+            // First time a game is on screen, show the tour, once What's new is out of the
+            // way (someone updating from 1.x comes straight back into their game).
+            LaunchedEffect(state.loading, state.game != null, settings.tourSeen, showChanges) {
+                if (!state.loading && state.game != null && !settings.tourSeen && !showChanges) tourOpen = true
             }
             LaunchedEffect(tourOpen) { vm.setTourOpen(tourOpen) }
             // The timer runs only while this screen is showing and the app is in front.

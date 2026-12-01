@@ -127,7 +127,10 @@ fun GameScreen(
     CompositionLocalProvider(LocalTourTargets provides tourTargets) {
         GameScreenContent(state, settings, onMessageShown, actions)
         // The tour only makes sense over a game.
-        if (showTour && state.game != null && !state.loading) TourOverlay(tourTargets, onTourDone)
+        // It opens with a welcome unless the home screen's tour has already given one.
+        if (showTour && state.game != null && !state.loading) {
+            TourOverlay(tourTargets, onTourDone, welcome = !settings.lobbyTourSeen)
+        }
     }
 }
 
