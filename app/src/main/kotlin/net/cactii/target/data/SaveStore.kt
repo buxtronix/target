@@ -82,9 +82,6 @@ class SaveStore(private val dir: File, private val clock: () -> Long = System::c
         home?.let { write(file(it), state) }
     }
 
-    /** When the current game was last saved (0 if there's none). */
-    fun currentModified(): Long = current.lastModified()
-
     fun clearCurrent() {
         current.delete()
         setHome(null)

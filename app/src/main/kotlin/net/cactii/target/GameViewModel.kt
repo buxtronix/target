@@ -188,16 +188,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch {
             val (saved, home) = withContext(saveDispatcher) {
+                // Stats start empty (decided for the 2.0 release): games saved before
+                // stats were kept, e.g. by 1.x, aren't counted. Each game is recorded
+                // from the first word played in it.
                 val current = saves.loadCurrent()
-                // The first run with stats starts them from the saved games, before
-                // the daily lists are refreshed and older days pruned.
-                if (!stats.exists()) {
-                    stats.seed(
-                        dailyStore.all() + targetDailyStore.all() +
-                            saves.kept().map { it.state to it.lastPlayed } +
-                            listOfNotNull(current?.let { it to saves.currentModified() }),
-                    )
-                }
                 current to saves.home
             }
             val game = saved?.let(::untimedIfNotRandom)?.let { withBonus(it) }

@@ -11,17 +11,16 @@ import net.cactii.target.game.Stats
  * Keeps a record of each game played, for stats and streaks, in `files/stats`
  * (see [Stats.encode]). Save files aren't touched.
  *
- * [today] and [dateOf] give the player's local date, now and at a time.
+ * [today] gives the player's local date.
  */
 class StatsStore(
     dir: File,
     private val today: () -> String = { DailyPuzzles.today() },
-    private val dateOf: (Long) -> String = { DailyPuzzles.today(it) },
 ) {
     private val file = File(dir, "stats")
     private var cache: MutableMap<String, GameRecord>? = null
 
-    /** False until records have been kept, so the first run can start them from saved games. */
+    /** False until a game has been recorded. */
     @Synchronized
     fun exists(): Boolean = file.exists()
 
@@ -51,23 +50,6 @@ class StatsStore(
         val records = records()
         val record = records[key]?.takeUnless { it.frozen } ?: return
         records[key] = Stats.freeze(record)
-        write()
-    }
-
-    /**
-     * Starts the records from games saved before stats were kept, each with
-     * when it was last saved. Does nothing once records exist.
-     */
-    @Synchronized
-    fun seed(games: List<Pair<GameState, Long>>) {
-        if (file.exists()) return
-        val records = mutableMapOf<String, GameRecord>()
-        for ((game, modified) in games) {
-            val record = Stats.seed(game, dateOf(modified)) ?: continue
-            val old = records[record.key]
-            if (old == null || record.found > old.found) records[record.key] = record
-        }
-        cache = records
         write()
     }
 
