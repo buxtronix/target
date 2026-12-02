@@ -19,3 +19,8 @@ __pycache__/
 # Signing keys: never commit these
 *.jks
 *.keystore
+
+# Local-only notes and device details (never commit)
+PROGRESS.md
+PROPOSALS.md
+CLAUDE.local.md
