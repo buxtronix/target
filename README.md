@@ -14,9 +14,9 @@ word must contain the middle letter, and there must be at least one nine-letter
 word. No plurals ending in 'S', no hyphenated words, no foreign words and no words
 with initial capital.
 
-Screenshot
+Screenshots
 -----------
-![Screen](screen.png)
+![The game in the Newspaper theme, the home screen, and the game in the Dark theme](screen.png)
 
 Building
 --------
