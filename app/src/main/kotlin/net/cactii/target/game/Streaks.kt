@@ -140,3 +140,21 @@ object Streaks {
         )
     }
 }
+
+/**
+ * The streak-shield messages already shown, as "kind:date" or "kind:earned:date", so each
+ * is shown once.
+ */
+object ShieldNotices {
+    /** How long a notice is remembered; messages are only ever shown for the last couple of days. */
+    const val KEEP_DAYS = 7
+
+    /**
+     * [notes] with [note] added, dropping those more than [KEEP_DAYS] days before [today].
+     * By date, not by name: a name-sorted cut once dropped the newest notice, so it showed again.
+     */
+    fun add(notes: Set<String>, note: String, today: String): Set<String> {
+        val oldest = PuzzleDates.addDays(today, -KEEP_DAYS)
+        return (notes + note).filterTo(sortedSetOf()) { it.substringAfterLast(':') >= oldest }
+    }
+}

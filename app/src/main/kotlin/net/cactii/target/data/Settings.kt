@@ -155,11 +155,10 @@ class SettingsStore(context: Context) {
         const val SCREEN_LOBBY = "lobby"
     }
 
-    /** Shields already mentioned, as "kind:date" (see GameViewModel.refreshStreaks). */
+    /** Shields already mentioned, as "kind:date" (see GameViewModel.refreshStreaks); [ShieldNotices] prunes them. */
     var shieldNotices: Set<String>
         get() = prefs.getStringSet("shield_notices", emptySet()).orEmpty()
-        // Only the last few matter.
-        set(value) = prefs.edit().putStringSet("shield_notices", value.sorted().takeLast(6).toSet()).apply()
+        set(value) = prefs.edit().putStringSet("shield_notices", value).apply()
 
     /** Version code last run, used to show the changelog once after an update. */
     var lastVersionSeen: Int

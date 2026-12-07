@@ -150,4 +150,19 @@ class StreaksTest {
         ), day(5))!!
         assertEquals("", next.nineDate)
     }
+
+    @Test fun shieldNoticesKeepTheNewestWhateverTheirNames() {
+        // These seven once lost "daily:2026-12-06", the newest, to a cut by name.
+        val notes = setOf(
+            "smh:2026-12-06", "daily:earned:2026-11-21", "daily:earned:2026-11-28",
+            "smh:earned:2026-11-21", "smh:earned:2026-12-05", "smh:earned:2026-11-28",
+        )
+        val kept = ShieldNotices.add(notes, "daily:2026-12-06", "2026-12-08")
+        assertTrue("daily:2026-12-06" in kept)
+        assertTrue("smh:2026-12-06" in kept)
+        assertTrue("smh:earned:2026-12-05" in kept)
+        // More than a week old: no longer needed.
+        assertFalse("daily:earned:2026-11-28" in kept)
+        assertEquals(3, kept.size)
+    }
 }

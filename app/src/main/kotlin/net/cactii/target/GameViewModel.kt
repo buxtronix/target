@@ -43,6 +43,7 @@ import net.cactii.target.game.Trophy
 import net.cactii.target.game.TrophyAward
 import net.cactii.target.game.TrophyProgress
 import net.cactii.target.game.StatsSummary
+import net.cactii.target.game.ShieldNotices
 import net.cactii.target.game.SubmitResult
 import net.cactii.target.game.Target
 import net.cactii.target.game.submit
@@ -326,7 +327,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 val earned = summary.playedToday && summary.run > 0 && summary.run % Streaks.SHIELD_DAYS == 0 && summary.shields > 0
                 val earnedNote = "${kind.prefix}:earned:$today"
                 if (earned && earnedNote !in settings.shieldNotices) {
-                    settings.shieldNotices = settings.shieldNotices + earnedNote
+                    settings.shieldNotices = ShieldNotices.add(settings.shieldNotices, earnedNote, today)
                     _state.update { it.copy(message = "You earned a $name streak shield: a day you miss won't end your streaks.") }
                 }
                 val day = summary.lastShielded ?: continue
@@ -334,7 +335,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 if (day < PuzzleDates.addDays(today, -2)) continue
                 val note = "${kind.prefix}:$day"
                 if (note in settings.shieldNotices) continue
-                settings.shieldNotices = settings.shieldNotices + note
+                settings.shieldNotices = ShieldNotices.add(settings.shieldNotices, note, today)
                 _state.update { it.copy(message = "A shield kept your ${summary.levels.first().current}-day $name streak going.") }
             }
         }
