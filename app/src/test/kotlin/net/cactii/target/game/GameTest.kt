@@ -33,6 +33,12 @@ class GameTest {
         )
     }
 
+    @Test fun readyToSubmitNeedsLengthAndCentre() {
+        assertEquals(false, puzzle.readyToSubmit("HOT"))
+        assertEquals(false, puzzle.readyToSubmit("TOWN"))
+        assertEquals(true, puzzle.readyToSubmit("NORTH"))
+    }
+
     @Test fun rejectsRuleBreakersWithoutChangingTheGame() {
         val game = GameState.start(puzzle, timed = false)
         assertEquals(SubmitResult.TooShort, game.submit("HOT").second)

@@ -118,7 +118,6 @@ import net.cactii.target.game.GameState
 import net.cactii.target.game.Stats
 import net.cactii.target.game.Streaks
 import net.cactii.target.game.GameRecord
-import net.cactii.target.game.MIN_WORD_LENGTH
 import net.cactii.target.game.Target
 
 // A correct word pops up at the word line, holds, then flies into its goal.
@@ -303,7 +302,10 @@ fun PlayLayout(
         )
     }
     val buttons: @Composable (Modifier) -> Unit = { m ->
-        ActionButtons(state.playing, state.currentWord.length, click, actions, m.tourTarget(TourStep.BUTTONS))
+        ActionButtons(
+            state.playing, state.currentWord.length, game.puzzle.readyToSubmit(state.currentWord),
+            click, actions, m.tourTarget(TourStep.BUTTONS),
+        )
     }
 
     BoxWithConstraints(
@@ -960,7 +962,14 @@ private fun CurrentWordLine(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ActionButtons(playing: Boolean, wordLength: Int, click: () -> Unit, actions: GameActions, modifier: Modifier) {
+private fun ActionButtons(
+    playing: Boolean,
+    wordLength: Int,
+    ready: Boolean,
+    click: () -> Unit,
+    actions: GameActions,
+    modifier: Modifier,
+) {
     val hasWord = wordLength > 0
     Row(modifier, horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         RoundButton(
@@ -972,11 +981,11 @@ private fun ActionButtons(playing: Boolean, wordLength: Int, click: () -> Unit, 
             onClick = { click(); actions.delete() },
             onLongClick = { click(); actions.clear() }, longClickLabel = "Clear word",
         ) { Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = null, modifier = Modifier.size(28.dp)) }
-        // Submit lights up once the word is long enough; before that it can still be
-        // tapped, which explains "Too short".
+        // Submit lights up once the word is long enough and uses the centre letter; before
+        // that it can still be tapped, which explains "Too short" or "Must use the …".
         RoundButton(
             enabled = playing && hasWord, description = "Submit word", primary = true,
-            dimmed = wordLength < MIN_WORD_LENGTH,
+            dimmed = !ready,
             onClick = { click(); actions.submit() },
         ) { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(34.dp)) }
     }

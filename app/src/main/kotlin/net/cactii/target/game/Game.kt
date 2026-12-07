@@ -35,6 +35,9 @@ data class Puzzle(
 
     val centre: Char get() = letters[4]
 
+    /** Whether [word] is long enough and uses the centre letter, so Submit should light up. */
+    fun readyToSubmit(word: String): Boolean = word.length >= MIN_WORD_LENGTH && centre in word
+
     /** A random puzzle: neither a newspaper nor a built-in daily puzzle. */
     val isRandom: Boolean get() = date == null && source == null
 
